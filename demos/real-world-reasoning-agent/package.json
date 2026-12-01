@@ -40,17 +40,17 @@
     "node": ">=22"
   },
   "dependencies": {
-    "@deck.gl/aggregation-layers": "9.4.1",
-    "@deck.gl/core": "9.4.1",
-    "@deck.gl/geo-layers": "9.4.1",
-    "@deck.gl/google-maps": "9.4.1",
-    "@deck.gl/layers": "9.4.1",
+    "@deck.gl/aggregation-layers": "9.4.2",
+    "@deck.gl/core": "9.4.2",
+    "@deck.gl/geo-layers": "9.4.2",
+    "@deck.gl/google-maps": "9.4.2",
+    "@deck.gl/layers": "9.4.2",
     "@fontsource-variable/inter": "5.3.0",
     "@fontsource-variable/space-grotesk": "5.3.0",
     "@google/genai": "3.6.1",
     "@googlemaps/markerclusterer": "2.6.2",
     "@vis.gl/react-google-maps": "1.10.2",
-    "lucide-react": "1.77.0",
+    "lucide-react": "1.83.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "terra-draw": "^1.40.0",
@@ -67,15 +67,15 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@a2ui/web_core": "0.15.0",
+    "@a2ui/web_core": "0.16.1",
     "@types/google.maps": "3.67.0",
-    "@types/react": "19.3.0",
+    "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",
     "jsdom": "31.0.1",
     "playwright-core": "1.65.1",
     "typescript": "7.0.2",
-    "vite": "8.3.8",
-    "vitest": "5.1.1"
+    "vite": "8.4.0",
+    "vitest": "5.1.2"
   }
 }
