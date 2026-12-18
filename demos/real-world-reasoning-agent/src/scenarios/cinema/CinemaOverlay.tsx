@@ -104,17 +104,20 @@ function Ctrl({
 }) {
   return (
     <button
+      type="button"
       onClick={onClick}
       aria-label={aria}
       className="glass"
       style={{
-        width: primary ? 46 : 38,
-        height: primary ? 46 : 38,
+        minWidth: primary ? 48 : 44,
+        minHeight: primary ? 48 : 44,
+        width: primary ? 48 : 44,
+        height: primary ? 48 : 44,
         borderRadius: 999,
         display: 'grid',
         placeItems: 'center',
-        color: primary ? '#0b0e14' : 'var(--text)',
-        background: primary ? '#f472b6' : 'var(--glass)',
+        color: primary ? 'var(--brand-ink)' : 'var(--text)',
+        background: primary ? 'var(--brand-accent)' : 'var(--glass)',
       }}
     >
       {children}

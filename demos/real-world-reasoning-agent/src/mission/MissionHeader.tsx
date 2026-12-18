@@ -7,7 +7,6 @@ import {
   revealMissionIn3D,
 } from './controller';
 import type { Mission } from './types';
-import { useAtlas } from '@/state/store';
 import './MissionHeader.css';
 
 /** Shared stage model — MissionHeader and MissionSpine render the same spine. */
@@ -23,7 +22,6 @@ export function MissionHeader() {
   const mission = useMission((state) => state.mission);
   const mode = useMission((state) => state.mode);
   const undo = useMission((state) => state.undoApproval);
-  const drawerOpen = useAtlas((s) => s.drawerOpen);
   if (mission.status === 'draft') return null;
 
   const ranked = [...mission.candidates].sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99));
@@ -49,35 +47,33 @@ export function MissionHeader() {
       {approved && mission.decision?.rationale ? (
         <p className="mission-header__rationale">{mission.decision.rationale}</p>
       ) : null}
-      {drawerOpen ? (
-        <div className="mission-header__actions">
-          {mission.status === 'partial' ? (
-            <button className="mission-action" onClick={() => resumeCopilot()}>
-              <RotateCcw size={13} /> Resume mission
-            </button>
-          ) : null}
-          {winner && !approved ? (
-            <button className="mission-action mission-action--primary" data-testid="mission-action" onClick={() => approveMissionCandidate(winner.id)}>
-              <Check size={13} /> Approve #{winner.rank ?? 1} {winner.label}
-            </button>
-          ) : null}
-          {approved ? (
-            <button className="mission-action" onClick={undo}>
-              <Undo2 size={13} /> Undo approval
-            </button>
-          ) : null}
-          {approved && mission.status === 'approved' ? (
-            <button className="mission-action mission-action--primary" data-testid="mission-action" onClick={() => handoffMissionToAdStudio()}>
-              <Sparkles size={13} /> Create campaign
-            </button>
-          ) : null}
-          {mission.campaignReadiness.status === 'ready' && hasCampaign && approved ? (
-            <button className="mission-action mission-action--primary" data-testid="mission-action" onClick={() => revealMissionIn3D()}>
-              Reveal in 3D
-            </button>
-          ) : null}
-        </div>
-      ) : null}
+      <div className="mission-header__actions">
+        {mission.status === 'partial' ? (
+          <button type="button" className="mission-action" onClick={() => resumeCopilot()}>
+            <RotateCcw size={13} aria-hidden="true" /> Resume mission
+          </button>
+        ) : null}
+        {winner && !approved ? (
+          <button type="button" className="mission-action mission-action--primary" data-testid="mission-action" onClick={() => approveMissionCandidate(winner.id)}>
+            <Check size={13} aria-hidden="true" /> Approve #{winner.rank ?? 1} {winner.label}
+          </button>
+        ) : null}
+        {approved ? (
+          <button type="button" className="mission-action" onClick={undo}>
+            <Undo2 size={13} aria-hidden="true" /> Undo approval
+          </button>
+        ) : null}
+        {approved && mission.status === 'approved' ? (
+          <button type="button" className="mission-action mission-action--primary" data-testid="mission-action" onClick={() => handoffMissionToAdStudio()}>
+            <Sparkles size={13} aria-hidden="true" /> Create campaign
+          </button>
+        ) : null}
+        {mission.campaignReadiness.status === 'ready' && hasCampaign && approved ? (
+          <button type="button" className="mission-action mission-action--primary" data-testid="mission-action" onClick={() => revealMissionIn3D()}>
+            Reveal in 3D
+          </button>
+        ) : null}
+      </div>
     </section>
   );
 }

@@ -2,32 +2,23 @@
  * AgentCanvas — the agent's one surface.
  *
  * Everything the agent produces (progress, evidence surfaces, the answer, next
- * actions) lives here, in one column that is a real part of the layout grid
- * rather than a stack of cards floating over the map. That has two consequences
- * the old dock could not deliver:
- *
- *  1. One canonical surface per stage. The context drawer used to render a
- *     second, competing view of the same decision; the dock stacked up to six
- *     independent strips above the composer. Both collapse into this column.
- *  2. The map's usable rectangle becomes a declared grid cell instead of
- *     something the camera has to measure off the DOM.
- *
+ * actions) lives here in one column that is a real part of the layout grid.
  * On narrow viewports the same column becomes a bottom sheet with peek / half /
- * full snap points, so the result is one bounded sheet with an obvious
- * collapse/expand control instead of competing floating chrome.
+ * full snap points and direct vertical drag on the grip.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, ChevronDown, MapPin, RotateCcw, Share2 } from 'lucide-react';
 import { useAtlas } from '@/state/store';
 import { SCENARIOS } from '@/scenarios/registry';
 import { resumeCopilot, sendToCopilot } from '@/ai/session';
 import type { ChatMsg, ScenarioId, ToolEvent } from '@/lib/types';
-import { SurfaceView } from '@/genui/SurfaceView';
+import { SurfaceView, surfaceHasActiveProgress, surfaceHasShortlistUi } from '@/genui/SurfaceView';
+import { useGenui, type SurfaceState } from '@/genui/store';
+import { resolveDisplayText, type Dynamic } from '@/genui/protocol';
 import { Markdown } from '@/genui/components/Markdown';
 import { useAdStudio } from '@/scenarios/adstudio/store';
 import { MAX_CREATIVES_PER_SESSION } from '@/scenarios/adstudio/limits';
 import { labelForTool } from '@/shell/toolLabels';
-import { rationaleForTool } from '@/ai/toolLabels';
 import { shareActiveRun } from '@/shell/shareRun';
 import { revealMissionIn3D } from '@/mission/controller';
 import { RECIPES_BY_ID } from '@/recipes/registry';
@@ -38,28 +29,100 @@ import {
   normalizePlaceId,
 } from '@/lib/mapsUrl';
 
-/** The follow-up chip that triggers the 3D reveal directly (not via the model),
- *  so the mission payoff stays a deliberate one-click action. Carries the shared
- *  mission-action test id. */
+/** The follow-up chip that triggers the 3D reveal directly (not via the model). */
 const REVEAL_FOLLOWUP = 'Reveal in 3D';
 
-/** Snap points for the mobile sheet, as a share of the shell height. */
+/** Snap points for the mobile sheet. */
 export const SHEET_SNAPS = ['peek', 'half', 'full'] as const;
 export type SheetSnap = (typeof SHEET_SNAPS)[number];
 
+const DRAG_THRESHOLD_PX = 32;
+const TAP_SLOP_PX = 8;
+
+function plainOneLine(raw: string): string {
+  return raw
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function summarizePeek(
+  active: boolean,
+  activeLabel: string,
+  msgs: ChatMsg[],
+  surfaces: Record<string, SurfaceState>,
+): string {
+  if (active) return activeLabel;
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    const m = msgs[i];
+    if (m.role === 'model' && m.text?.trim()) {
+      return plainOneLine(m.text);
+    }
+    if (m.role === 'surface' && m.surfaceId) {
+      const surface = surfaces[m.surfaceId];
+      const recNode = surface?.components['explorer-recommendation'] ?? surface?.components['explorer-empty'];
+      if (recNode) {
+        const text = resolveDisplayText(recNode.text as Dynamic<unknown> | undefined, surface.dataModel);
+        if (text) return plainOneLine(text);
+      }
+      const firstText = surface
+        ? Object.values(surface.components).find((node) => node.component === 'Text' && typeof node.text === 'string')
+        : undefined;
+      if (firstText && typeof firstText.text === 'string') {
+        return plainOneLine(firstText.text);
+      }
+    }
+    if (m.role === 'user' && m.text?.trim()) {
+      return plainOneLine(m.text);
+    }
+  }
+  return 'Ask Atlas or choose a starter';
+}
+
+interface GroupedStep {
+  key: string;
+  label: string;
+  status: ToolEvent['status'];
+  count: number;
+}
+
+function groupToolSteps(events: ToolEvent[]): GroupedStep[] {
+  const groups: GroupedStep[] = [];
+  const byKey = new Map<string, GroupedStep>();
+  for (const ev of events) {
+    const label = labelForTool(ev.name);
+    const key = `${label}:${ev.status}`;
+    const existing = byKey.get(key);
+    if (existing) {
+      existing.count += 1;
+    } else {
+      const next: GroupedStep = { key, label, status: ev.status, count: 1 };
+      byKey.set(key, next);
+      groups.push(next);
+    }
+  }
+  return groups;
+}
+
 export function AgentCanvas() {
   const scenario = useAtlas((s) => s.activeScenario);
+  const cityId = useAtlas((s) => s.cityId);
+  const cities = useAtlas((s) => s.cities);
   const msgs = useAtlas((s) => s.transcript);
   const telemetry = useAtlas((s) => s.telemetry);
   const streaming = useAtlas((s) => s.running);
   const resumable = useAtlas((s) => s.resumable);
   const followups = useAtlas((s) => s.followups);
   const markers = useAtlas((s) => s.markers);
+  const surfaces = useGenui((s) => s.surfaces);
   const adCreatives = useAdStudio((s) => s.creatives);
   const gatheringAdFacts = useAdStudio((s) => s.gatheringFacts);
   const [snap, setSnap] = useState<SheetSnap>('half');
   const scrollRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLElement>(null);
+  const dragRef = useRef<{ pointerId: number; startY: number; moved: boolean } | null>(null);
+  const suppressNextClickRef = useRef(false);
   const prevMsgCount = useRef(0);
   const autoScroll = useRef<{ active: boolean; timer: number | null; wasAtBottom: boolean }>({
     active: false,
@@ -68,10 +131,6 @@ export function AgentCanvas() {
   });
   const setViewport = useAtlas((s) => s.setViewport);
 
-  // Publish how much of the map this panel actually covers. On desktop the
-  // canvas is its own grid column and covers nothing, so it reports zero; on
-  // mobile it floats over the map and reports its own height. This is the only
-  // place that knows the number, which is why the camera no longer guesses it.
   useEffect(() => {
     const el = sheetRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
@@ -99,15 +158,26 @@ export function AgentCanvas() {
     runningTools.length > 0 ||
     (scenario === 'adstudio' && (gatheringAdFacts || adCreatives.some((c) => c.status === 'generating')));
   const elapsed = useElapsedLabel(active, activeSince);
-  // Starters come from the recipe manifest, the same record the picker reads and
-  // that `recipes/registry.test.ts` holds to the recipe's real capabilities — so
-  // a suggestion can never advertise an action the runtime lacks.
-  const suggestions = RECIPES_BY_ID.get(scenario)?.starters ?? mod.suggestions;
 
-  // Keep the newest agent output in view WITHOUT stealing the scroll position
-  // from someone who deliberately scrolled up to re-read earlier evidence. We
-  // only auto-scroll when they were already at the bottom, or when they just
-  // sent a message (then they want to watch the answer).
+  const renderedSurfaces = useMemo(
+    () =>
+      msgs
+        .filter((m): m is ChatMsg & { surfaceId: string } => m.role === 'surface' && Boolean(m.surfaceId))
+        .map((m) => surfaces[m.surfaceId])
+        .filter((s): s is SurfaceState => Boolean(s)),
+    [msgs, surfaces],
+  );
+
+  const hasActiveSurfaceProgress = renderedSurfaces.some((s) => surfaceHasActiveProgress(s));
+  const hasSurfaceShortlist = renderedSurfaces.some((s) => surfaceHasShortlistUi(s));
+  const hasExplorerSurface = renderedSurfaces.some((s) => s.scenario === 'explorer');
+
+  const activeCity = cities.find((c) => c.id === cityId) ?? cities[0];
+  const citySuggestions = activeCity?.suggestions?.[scenario];
+  const suggestions = citySuggestions?.length
+    ? citySuggestions.slice(0, 2)
+    : (RECIPES_BY_ID.get(scenario)?.starters ?? mod.suggestions);
+
   useEffect(() => {
     const region = scrollRef.current;
     if (!region) return;
@@ -117,8 +187,6 @@ export function AgentCanvas() {
     const sentByUser = isNewMessage && msgs[msgs.length - 1]?.role === 'user';
     if (!sentByUser && !autoScroll.current.wasAtBottom) return;
 
-    // A live evidence surface is the payload, so anchor to it rather than to the
-    // very bottom of the transcript.
     autoScroll.current.active = true;
     const surface = region.querySelector<HTMLElement>('.genui-surface:last-of-type');
     const top = surface
@@ -131,8 +199,6 @@ export function AgentCanvas() {
     }, 500);
   }, [msgs, snap]);
 
-  // A programmatic scroll fires onScroll too; `active` keeps it from being
-  // mistaken for the user scrolling away.
   const onScroll = useCallback((event: React.UIEvent<HTMLDivElement>) => {
     if (autoScroll.current.active) return;
     const el = event.currentTarget;
@@ -147,13 +213,55 @@ export function AgentCanvas() {
     }
   }, []);
 
-  // Work arriving while the sheet is collapsed should reveal itself.
   useEffect(() => {
     if (active) setSnap((s) => (s === 'peek' ? 'half' : s));
   }, [active]);
 
   const cycleSnap = useCallback(() => {
+    if (suppressNextClickRef.current) {
+      suppressNextClickRef.current = false;
+      return;
+    }
     setSnap((s) => (s === 'peek' ? 'half' : s === 'half' ? 'full' : 'peek'));
+  }, []);
+
+  const onGripPointerDown = useCallback((event: React.PointerEvent<HTMLButtonElement>) => {
+    dragRef.current = { pointerId: event.pointerId, startY: event.clientY, moved: false };
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // Pointer capture unsupported in synthetic environments.
+    }
+  }, []);
+
+  const onGripPointerMove = useCallback((event: React.PointerEvent<HTMLButtonElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    if (Math.abs(event.clientY - drag.startY) >= TAP_SLOP_PX) {
+      drag.moved = true;
+    }
+  }, []);
+
+  const onGripPointerEnd = useCallback((event: React.PointerEvent<HTMLButtonElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    dragRef.current = null;
+    try {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    } catch {
+      // Ignore release errors.
+    }
+    const deltaY = event.clientY - drag.startY;
+    if (Math.abs(deltaY) >= DRAG_THRESHOLD_PX) {
+      suppressNextClickRef.current = true;
+      setSnap((current) => {
+        const idx = SHEET_SNAPS.indexOf(current);
+        if (deltaY < 0) return SHEET_SNAPS[Math.min(SHEET_SNAPS.length - 1, idx + 1)];
+        return SHEET_SNAPS[Math.max(0, idx - 1)];
+      });
+    } else if (drag.moved) {
+      suppressNextClickRef.current = true;
+    }
   }, []);
 
   const hasResult = msgs.length > 0;
@@ -165,7 +273,19 @@ export function AgentCanvas() {
     ),
   ).slice(0, MAX_SHORTLIST_PLACES);
   const shortlistUrl =
-    shortlistPlaceIds.length >= 2 ? buildMapsShortlistUrl(shortlistPlaceIds) : null;
+    !hasSurfaceShortlist && shortlistPlaceIds.length >= 2
+      ? buildMapsShortlistUrl(shortlistPlaceIds)
+      : null;
+
+  const activeLabel = runningTools.at(-1)
+    ? labelForTool(runningTools.at(-1)!.name)
+    : scenario === 'adstudio' && adCreatives.some((c) => c.status === 'generating')
+      ? 'Generating creatives'
+      : scenario === 'adstudio' && gatheringAdFacts
+        ? 'Gathering place facts'
+        : 'Working on your request';
+
+  const peekSummary = summarizePeek(active, activeLabel, msgs, surfaces);
 
   return (
     <aside
@@ -178,11 +298,20 @@ export function AgentCanvas() {
         type="button"
         className="agent-canvas__grip"
         onClick={cycleSnap}
+        onPointerDown={onGripPointerDown}
+        onPointerMove={onGripPointerMove}
+        onPointerUp={onGripPointerEnd}
+        onPointerCancel={onGripPointerEnd}
         aria-label={`Resize the agent panel (currently ${snap})`}
         aria-expanded={snap !== 'peek'}
       >
-        <span className="agent-canvas__grip-bar" aria-hidden="true" />
-        <ChevronDown size={16} aria-hidden="true" className="agent-canvas__grip-chevron" />
+        <span className="agent-canvas__grip-handle">
+          <span className="agent-canvas__grip-bar" aria-hidden="true" />
+          <ChevronDown size={15} aria-hidden="true" className="agent-canvas__grip-chevron" />
+        </span>
+        {snap === 'peek' ? (
+          <span className="agent-canvas__peek-summary">{peekSummary}</span>
+        ) : null}
       </button>
 
       <div
@@ -196,7 +325,7 @@ export function AgentCanvas() {
           <Message key={m.id} msg={m} nextMsg={msgs[i + 1]} scenario={scenario} />
         ))}
 
-        {active && (
+        {active && !hasActiveSurfaceProgress && (
           <ActiveWorkPanel
             telemetry={telemetry}
             runningTools={runningTools}
@@ -220,7 +349,7 @@ export function AgentCanvas() {
           <div className="agent-canvas__starters">
             <p className="agent-canvas__starters-label">Try</p>
             {suggestions.map((s) => (
-              <button key={s} onClick={() => sendToCopilot(s)} className="agent-canvas__starter" title={s}>
+              <button key={s} type="button" onClick={() => sendToCopilot(s)} className="agent-canvas__starter" title={s}>
                 {s}
               </button>
             ))}
@@ -232,6 +361,7 @@ export function AgentCanvas() {
             {followups.map((s) => (
               <button
                 key={s}
+                type="button"
                 onClick={() => (s === REVEAL_FOLLOWUP ? revealMissionIn3D() : sendToCopilot(s))}
                 data-testid={s === REVEAL_FOLLOWUP ? 'mission-action' : undefined}
                 className="agent-canvas__action"
@@ -243,6 +373,7 @@ export function AgentCanvas() {
             ))}
             {resumable && (
               <button
+                type="button"
                 onClick={() => resumeCopilot()}
                 className="agent-canvas__action"
                 aria-label="Resume the interrupted request"
@@ -265,6 +396,7 @@ export function AgentCanvas() {
               </a>
             )}
             <button
+              type="button"
               onClick={() => void shareActiveRun()}
               className="agent-canvas__action agent-canvas__action--share"
               title="Share a link that replays this run live"
@@ -286,38 +418,26 @@ export function AgentCanvas() {
           </details>
         )}
 
-        {/* The recipe's own panel is subordinate to the agent's surface — one
-            decision is never presented twice at the same level. It moves into
-            the canvas here rather than competing from a second drawer.
-            Keyed by recipe: each recipe's populated-hook reads a different
-            store, so a switch must remount rather than reorder hooks. */}
-        <WorkspaceDisclosure key={scenario} scenario={scenario} />
+        <WorkspaceDisclosure key={scenario} scenario={scenario} hide={hasExplorerSurface} />
       </div>
     </aside>
   );
 }
 
 /**
- * The recipe's workspace panel, open by default once the recipe has built
- * something worth reading.
- *
- * Collapsed-when-empty is right (an empty panel should not compete with the
- * answer) but collapsed-when-full hid the actual result — the itinerary, the
- * dossier, the creatives — behind a click. So the recipe's own store decides the
- * default, and an explicit click always wins over it afterwards: `override`
- * starts null, and once set it is never recomputed, so the panel will not spring
- * back open on the next store update.
+ * The recipe's workspace panel: hidden when empty or during Explorer runs, and
+ * open by default once the recipe has populated real state.
  */
-function WorkspaceDisclosure({ scenario }: { scenario: ScenarioId }) {
+function WorkspaceDisclosure({ scenario, hide }: { scenario: ScenarioId; hide: boolean }) {
   const mod = SCENARIOS[scenario];
   const populated = mod.useWorkspacePopulated?.() ?? false;
   const [override, setOverride] = useState<boolean | null>(null);
+
+  if (hide || !populated) return null;
+
   const open = override ?? populated;
   return (
     <details className="agent-canvas__disclosure agent-canvas__disclosure--panel" open={open}>
-      {/* `open` is fully controlled, so suppress the native toggle and own it
-          here — otherwise React's prop and the DOM's own state disagree. A
-          summary also fires click for Enter/Space, so keyboard works unchanged. */}
       <summary
         onClick={(event) => {
           event.preventDefault();
@@ -371,74 +491,49 @@ function ActiveWorkPanel({
   const label = current
     ? labelForTool(current.name)
     : adStudio?.generating
-      ? 'Generating ad creatives'
+      ? `Generating creatives (${adStudio.ready}/${MAX_CREATIVES_PER_SESSION} ready)`
       : adStudio?.gatheringFacts
-        ? 'Gathering grounded facts'
-        : 'Reasoning through spatial constraints';
+        ? 'Gathering place facts'
+        : 'Working on your request';
 
-  const phaseBadge = current
-    ? 'TOOL EXECUTION'
-    : adStudio?.generating
-      ? 'IMAGERY GENERATION'
-      : 'GEMINI REASONING';
-
-  // The WHY behind the running tool, shown in place of the static subtitle so the
-  // user sees the agent's reasoning live. Falls back gracefully when absent.
-  const rationale = current
-    ? (rationaleForTool(current.name) ?? 'Querying Google Maps Platform APIs to ground recommendations')
-    : adStudio?.generating
-      ? `${adStudio.generating} generating · ${adStudio.ready}/${MAX_CREATIVES_PER_SESSION} ready · ${adStudio.remaining} left`
-      : adStudio?.gatheringFacts
-        ? 'Collecting verified place facts before creative generation'
-        : 'Analyzing spatial parameters, travel constraints, and planning next actions';
-
-  const recentDone = telemetry.filter((t) => t.status !== 'running').slice(-3);
+  const grouped = groupToolSteps(telemetry);
+  const stepCount = telemetry.length;
 
   return (
     <div className="copilot-progress" role="status" aria-live="polite" aria-label="Atlas work in progress">
-      <div className="copilot-progress__top">
+      <div className="copilot-progress__row">
         <span className="copilot-progress__spinner" aria-hidden="true" />
-        <div className="copilot-progress__copy">
-          <div className="copilot-progress__header">
-            <span className="copilot-progress__title">{label}</span>
-            <span className="copilot-progress__badge">{phaseBadge}</span>
-            {elapsed ? <span className="copilot-progress__timer">⏱ {elapsed}</span> : null}
-          </div>
-          <div className="copilot-progress__detail">
-            {rationale}
-          </div>
-        </div>
+        <span className="copilot-progress__title">{label}</span>
+        {elapsed ? <span className="copilot-progress__timer">{elapsed}</span> : null}
       </div>
-      <div className="copilot-progress__meter" aria-hidden="true">
-        <span />
-      </div>
-      {(runningTools.length > 0 || recentDone.length > 0) && (
-        <div className="copilot-progress__steps">
-          {runningTools.map((tool) => (
-            <span key={tool.id} className="copilot-progress__step is-running">
-              <span className="copilot-progress__step-dot" /> {labelForTool(tool.name)}
-            </span>
-          ))}
-          {recentDone.map((tool) => (
-            <span key={tool.id} className={`copilot-progress__step is-${tool.status}`}>
-              <span className="copilot-progress__step-icon">{tool.status === 'ok' ? '✓' : '✕'}</span> {labelForTool(tool.name)}
-            </span>
-          ))}
-        </div>
+
+      {stepCount > 0 && (
+        <details className="copilot-progress__details">
+          <summary className="copilot-progress__summary">
+            {stepCount} {stepCount === 1 ? 'step' : 'steps'}
+          </summary>
+          <div className="copilot-progress__steps">
+            {grouped.map((step) => (
+              <span key={step.key} className={`copilot-progress__step is-${step.status}`}>
+                <span className="copilot-progress__step-icon" aria-hidden="true">
+                  {step.status === 'running' ? '·' : step.status === 'ok' ? '✓' : '✕'}
+                </span>
+                <span>
+                  {step.label}
+                  {step.count > 1 ? ` ×${step.count}` : ''}
+                </span>
+              </span>
+            ))}
+          </div>
+        </details>
       )}
     </div>
   );
 }
 
-/**
- * A completed tool call. Inside the canvas column there is a real block to
- * expand into, so the details render inline instead of as a manually positioned
- * viewport-clamped popover.
- */
 function ToolChip({ event, scenario }: { event: ToolEvent; scenario: string }) {
   const detailsRef = useRef<HTMLDetailsElement>(null);
 
-  // Close when the recipe changes (the chips belong to that run).
   useEffect(() => {
     if (detailsRef.current) detailsRef.current.open = false;
   }, [scenario]);
@@ -507,10 +602,8 @@ function Message({
     );
   }
   if (msg.role === 'tool') {
-    // Tool calls surface under "How it worked"; nothing to render inline.
     return null;
   }
-  // model
   if (msg.streaming && !msg.text) {
     return null;
   }
@@ -555,7 +648,6 @@ function AdStyleFallback() {
   );
 }
 
-/** Imperative mount of the grounded Google Maps widget (CF8). */
 function GmpWidget({ token }: { token?: string }) {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {

@@ -67,7 +67,9 @@ export const useAppFlow = (scrollContainerRef?: React.RefObject<HTMLElement | nu
     const nextKey = value.trim();
     if (!/^[\x21-\x7E]{20,200}$/.test(nextKey)) return false;
     const valid = await validateGeminiKey(nextKey);
-    if (!valid) return false;
+    if (!valid) {
+      throw new Error('Gemini rejected that key. Check that it is active and try again.');
+    }
     setApiKey(nextKey);
     setIsKeyDialogRequested(false);
     setState(prev => ({ ...prev, errorMessage: null }));
@@ -135,10 +137,11 @@ export const useAppFlow = (scrollContainerRef?: React.RefObject<HTMLElement | nu
   // Scroll to top on step change
   useEffect(() => {
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    scrollContainerRef?.current?.scrollTo({
-      top: 0,
-      behavior: reducedMotion ? 'auto' : 'smooth',
-    });
+    const behavior = reducedMotion ? 'auto' : 'smooth';
+    if (typeof window.scrollTo === 'function') {
+      window.scrollTo({ top: 0, behavior });
+    }
+    scrollContainerRef?.current?.scrollTo?.({ top: 0, behavior });
   }, [scrollContainerRef, state.step]);
 
   // Actions
@@ -333,7 +336,7 @@ export const useAppFlow = (scrollContainerRef?: React.RefObject<HTMLElement | nu
     if (state.step === 'generating') return;
 
     const canGoToUpload = true;
-    const canGoToStyle = !!state.images.front || state.history.length > 0;
+    const canGoToStyle = !!state.images.front;
     const canGoToResult = !!state.generatedResult;
 
     if (target === 'upload' && canGoToUpload) {

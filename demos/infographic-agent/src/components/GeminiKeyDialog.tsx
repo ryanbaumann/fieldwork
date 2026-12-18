@@ -24,24 +24,38 @@ export const GeminiKeyDialog: React.FC<GeminiKeyDialogProps> = ({
   const inputRef = useRef<HTMLInputElement>(null);
   const previouslyFocusedRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
+  const apiKeyRef = useRef(apiKey);
+  const closeTimerRef = useRef<number | null>(null);
+
+  const clearPendingTimer = () => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  };
 
   useEffect(() => {
     onCloseRef.current = onClose;
   }, [onClose]);
 
   useEffect(() => {
-    setInputVal(apiKey || '');
+    apiKeyRef.current = apiKey;
+  }, [apiKey]);
+
+  useEffect(() => {
+    clearPendingTimer();
+    setInputVal(apiKeyRef.current || '');
     setErrorMsg(null);
     setSuccessMsg(null);
     setShowKey(false);
-  }, [open, apiKey]);
+    return clearPendingTimer;
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
 
-    previouslyFocusedRef.current = document.activeElement instanceof HTMLElement
-      ? document.activeElement
-      : null;
+    previouslyFocusedRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const focusFrame = window.requestAnimationFrame(() => inputRef.current?.focus());
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -51,9 +65,11 @@ export const GeminiKeyDialog: React.FC<GeminiKeyDialogProps> = ({
       }
 
       if (event.key !== 'Tab' || !dialogRef.current) return;
-      const focusable = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(
-        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-      ));
+      const focusable = Array.from(
+        dialogRef.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      );
       if (focusable.length === 0) return;
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
@@ -78,6 +94,7 @@ export const GeminiKeyDialog: React.FC<GeminiKeyDialogProps> = ({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    clearPendingTimer();
     const trimmed = inputVal.trim();
     if (!trimmed) {
       onSaveKey(null);
@@ -92,10 +109,11 @@ export const GeminiKeyDialog: React.FC<GeminiKeyDialogProps> = ({
     try {
       const valid = await validateApiKey(trimmed);
       if (valid) {
+        onSaveKey(trimmed);
         setSuccessMsg('Key works. Connecting…');
-        setTimeout(() => {
-          onSaveKey(trimmed);
-          onClose();
+        closeTimerRef.current = window.setTimeout(() => {
+          closeTimerRef.current = null;
+          onCloseRef.current();
         }, 600);
       } else {
         setErrorMsg('Gemini rejected that key. Check it in Google AI Studio and try again.');
@@ -108,6 +126,7 @@ export const GeminiKeyDialog: React.FC<GeminiKeyDialogProps> = ({
   };
 
   const handleClear = () => {
+    clearPendingTimer();
     setInputVal('');
     onSaveKey(null);
     setErrorMsg(null);
@@ -126,35 +145,39 @@ export const GeminiKeyDialog: React.FC<GeminiKeyDialogProps> = ({
         aria-labelledby="byok-title"
       >
         <div className="modal-header">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <Key size={18} color="#3b82f6" aria-hidden="true" />
-            <h3 id="byok-title" className="modal-title">Gemini API key</h3>
+          <div className="modal-title-group">
+            <Key size={18} className="accent-icon" aria-hidden="true" />
+            <h2 id="byok-title" className="modal-title">Gemini API key</h2>
           </div>
-          <button type="button" className="modal-close-btn" onClick={onClose} aria-label="Close dialog">
+          <button
+            type="button"
+            className="modal-close-btn"
+            onClick={onClose}
+            aria-label="Close dialog"
+          >
             <X size={20} aria-hidden="true" />
           </button>
         </div>
 
-        <p style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)', marginBottom: '1rem', lineHeight: '1.4' }}>
+        <p className="modal-description">
           This demo runs on a shared daily allowance. Add your own Gemini API key to keep generating after the allowance runs out.
         </p>
 
         <form onSubmit={handleSave}>
           <div className="form-group">
             <label className="form-label" htmlFor="api-key-input">API key</label>
-            <div style={{ position: 'relative' }}>
+            <div className="key-input-wrap">
               <input
                 ref={inputRef}
                 id="api-key-input"
                 type={showKey ? 'text' : 'password'}
-                className="form-input"
+                className="form-input key-input-padded"
                 placeholder="AIzaSy..."
                 value={inputVal}
                 onChange={(e) => setInputVal(e.target.value)}
                 autoComplete="off"
-                spellCheck="false"
+                spellCheck={false}
                 aria-describedby="api-key-storage-note"
-                style={{ paddingRight: '3rem' }}
               />
               <button
                 type="button"
@@ -165,33 +188,33 @@ export const GeminiKeyDialog: React.FC<GeminiKeyDialogProps> = ({
                 {showKey ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
               </button>
             </div>
-            <p id="api-key-storage-note" style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.375rem' }}>
-              Kept in this tab's memory only. It is never written to localStorage or stored on the server.
+            <p id="api-key-storage-note" className="modal-field-note">
+              Kept in this tab&apos;s memory only. Never written to localStorage or stored on the server.
             </p>
           </div>
 
           {errorMsg && (
-            <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#f87171', fontSize: '0.8125rem', marginBottom: '1rem' }}>
+            <div role="alert" className="modal-feedback-error">
               <AlertCircle size={16} aria-hidden="true" />
               <span>{errorMsg}</span>
             </div>
           )}
 
           {successMsg && (
-            <div role="status" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#4ade80', fontSize: '0.8125rem', marginBottom: '1rem' }}>
+            <div role="status" className="modal-feedback-success">
               <Check size={16} aria-hidden="true" />
               <span>{successMsg}</span>
             </div>
           )}
 
-          <div style={{ marginBottom: '1rem' }}>
+          <div className="modal-link-wrap">
             <a
               href="https://aistudio.google.com/apikey"
               target="_blank"
               rel="noopener noreferrer"
-              style={{ fontSize: '0.8125rem', display: 'inline-flex', alignItems: 'center', gap: '0.25rem', minHeight: '44px' }}
+              className="modal-studio-link"
             >
-              <span>Get a free Gemini API key in Google AI Studio</span>
+              <span>Get a key in Google AI Studio</span>
               <ExternalLink size={13} aria-hidden="true" />
             </a>
           </div>
@@ -200,9 +223,8 @@ export const GeminiKeyDialog: React.FC<GeminiKeyDialogProps> = ({
             {apiKey && (
               <button
                 type="button"
-                className="btn-secondary"
+                className="btn-secondary btn-danger-ghost"
                 onClick={handleClear}
-                style={{ marginRight: 'auto', color: '#f87171', borderColor: 'rgba(239, 68, 68, 0.3)' }}
               >
                 Remove key
               </button>
@@ -210,7 +232,11 @@ export const GeminiKeyDialog: React.FC<GeminiKeyDialogProps> = ({
             <button type="button" className="btn-secondary" onClick={onClose}>
               Cancel
             </button>
-            <button type="submit" className="btn-primary" style={{ width: 'auto' }} disabled={isValidating}>
+            <button
+              type="submit"
+              className="btn-primary btn-primary-compact"
+              disabled={isValidating}
+            >
               {isValidating ? 'Checking key…' : 'Validate and connect'}
             </button>
           </div>

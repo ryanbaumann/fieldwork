@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { prepareInfographic, renderInfographic, validateApiKey, RateLimitError } from './api.ts';
+import {
+  prepareInfographic,
+  renderInfographic,
+  refineInfographic,
+  validateApiKey,
+  RateLimitError,
+} from './api.ts';
 
 describe('Infographic Agent API Client', () => {
   beforeEach(() => {
@@ -126,5 +132,52 @@ describe('Infographic Agent API Client', () => {
 
     const isValid = await validateApiKey('AIzaSyValidTestKey');
     expect(isValid).toBe(true);
+  });
+
+  it('forwards AbortSignal to prepare, render, and refine requests', async () => {
+    const controller = new AbortController();
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      json: async () => ({
+        analysis: { title: 'Test' },
+        prompt: 'Prompt',
+        image: 'data:image/png;base64,abc',
+        model: 'gemini-3.1-flash-lite-image',
+        aspect: '16:9',
+        mode: 'data-story',
+      }),
+    } as unknown as Response);
+    globalThis.fetch = fetchMock;
+
+    await prepareInfographic({
+      topic: 'AI Systems',
+      mode: 'data-story',
+      aspect: '16:9',
+      signal: controller.signal,
+    });
+    expect(fetchMock.mock.calls[0][1].signal).toBe(controller.signal);
+
+    await renderInfographic({
+      prompt: 'Prompt',
+      mode: 'data-story',
+      aspect: '16:9',
+      signal: controller.signal,
+    });
+    expect(fetchMock.mock.calls[1][1].signal).toBe(controller.signal);
+
+    await refineInfographic({
+      prompt: 'Prompt',
+      mode: 'data-story',
+      aspect: '16:9',
+      previousImageBase64: 'data:image/png;base64,abc',
+      editInstruction: 'Bolder headlines',
+      signal: controller.signal,
+    });
+    expect(fetchMock.mock.calls[2][1].signal).toBe(controller.signal);
+    const refineBody = JSON.parse(fetchMock.mock.calls[2][1].body);
+    expect(refineBody.editInstruction).toBe('Bolder headlines');
+    expect(refineBody.previousImageBase64).toBe('data:image/png;base64,abc');
   });
 });

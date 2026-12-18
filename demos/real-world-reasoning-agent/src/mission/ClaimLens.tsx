@@ -33,6 +33,7 @@ export function ClaimLens() {
           {sourceLabel}
         </span>
         <button
+          type="button"
           className="claim-lens__close"
           onClick={() => selectCandidate(null)}
           aria-label="Close claim lens"
@@ -45,13 +46,13 @@ export function ClaimLens() {
         <div className="claim-lens__metrics">
           {candidate.score != null && (
             <div className="claim-lens__metric">
-              <label>Overall score</label>
+              <span className="claim-lens__metric-label">Overall score</span>
               <strong>{Math.round(candidate.score)}</strong>
             </div>
           )}
           {candidate.confidence != null && (
             <div className="claim-lens__metric">
-              <label>Confidence</label>
+              <span className="claim-lens__metric-label">Confidence</span>
               <strong>{Math.round(candidate.confidence * 100)}%</strong>
             </div>
           )}
@@ -93,6 +94,7 @@ export function ClaimLens() {
       {!isApproved && (
         <footer className="claim-lens__footer">
           <button
+            type="button"
             className="claim-lens__approve"
             onClick={() => approveMissionCandidate(candidate.id)}
           >
@@ -108,7 +110,7 @@ export function FactorBar({ label, value }: { label: string; value: number }) {
   const percent = factorPercent(value);
   return (
     <div className="claim-lens__factor">
-      <label>{label}</label>
+      <span className="claim-lens__factor-label">{label}</span>
       <div className="claim-lens__factor-bar">
         <div className="claim-lens__factor-fill" style={{ width: `${percent}%` }} />
       </div>

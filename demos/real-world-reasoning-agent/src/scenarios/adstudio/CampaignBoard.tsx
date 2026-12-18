@@ -8,8 +8,6 @@ import { shareActiveRun } from '@/shell/shareRun';
 import { fmtRating } from '@/lib/format';
 import { MAX_CREATIVES_PER_SESSION } from './limits';
 
-const ACCENT = '#a78bfa';
-
 const FORMAT_ASPECT: Record<Creative['format'], string> = {
   square: '1 / 1',
   story: '9 / 16',
@@ -57,21 +55,24 @@ export function CampaignBoard() {
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <h2 style={{ fontSize: 20, marginBottom: 4 }}>Ad Studio</h2>
           <button
+            type="button"
             onClick={() => void shareActiveRun()}
             className="glass"
             aria-label="Share this run"
             title="Share a link that replays this run live"
             style={{
-              width: 30,
-              height: 30,
-              borderRadius: 9,
+              minWidth: 44,
+              minHeight: 44,
+              width: 44,
+              height: 44,
+              borderRadius: 10,
               display: 'grid',
               placeItems: 'center',
               color: 'var(--text-dim)',
               flexShrink: 0,
             }}
           >
-            <Share2 size={15} />
+            <Share2 size={15} aria-hidden="true" />
           </button>
         </div>
         <p style={{ color: 'var(--text-dim)', fontSize: 13, lineHeight: 1.5 }}>
@@ -182,15 +183,17 @@ export function CampaignBoard() {
 
       {business && (
         <button
+          type="button"
           onClick={() => sendToCopilot('export the campaign')}
           className="glass"
           disabled={exporting}
           style={{
+            minHeight: 44,
             padding: '11px 14px',
             borderRadius: 12,
-            background: exporting ? 'var(--glass-2)' : ACCENT,
+            background: exporting ? 'var(--glass-2)' : 'var(--brand-accent)',
             border: '1px solid var(--glass-line)',
-            color: exporting ? 'var(--text-dim)' : '#12081f',
+            color: exporting ? 'var(--text-dim)' : 'var(--brand-ink)',
             fontWeight: 700,
             fontSize: 13.5,
             display: 'inline-flex',
@@ -199,7 +202,7 @@ export function CampaignBoard() {
             gap: 8,
           }}
         >
-          <Send size={15} /> {exporting ? 'Exported' : 'Export campaign'}
+          <Send size={15} aria-hidden="true" /> {exporting ? 'Exported' : 'Export campaign'}
         </button>
       )}
     </div>
@@ -212,31 +215,8 @@ function CreativeTile({ creative, onOpen }: { creative: Creative; onOpen: () => 
   const elapsed = useElapsedSeconds(creative.status === 'generating' ? creative.startedAt : undefined);
   const stageLabel = creative.stage ? STAGE_LABEL[creative.stage] : 'Image generation in progress';
   const usingImage = creative.stage !== 'fallback' && creative.conditioning === 'image';
-  return (
-    <div
-      onClick={isReady ? onOpen : undefined}
-      onKeyDown={
-        isReady
-          ? (e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                onOpen();
-              }
-            }
-          : undefined
-      }
-      role={isReady ? 'button' : undefined}
-      tabIndex={isReady ? 0 : undefined}
-      className="glass"
-      style={{
-        textAlign: 'left',
-        borderRadius: 12,
-        overflow: 'hidden',
-        padding: 0,
-        border: '1px solid var(--glass-line)',
-        cursor: isReady ? 'pointer' : 'default',
-      }}
-    >
+  const tileContent = (
+    <>
       <div
         style={{
           position: 'relative',
@@ -249,7 +229,7 @@ function CreativeTile({ creative, onOpen }: { creative: Creative; onOpen: () => 
       >
         {creative.status === 'generating' && (
           <div className="adstudio-creative-pending">
-            <Loader2 size={18} />
+            <Loader2 size={18} aria-hidden="true" />
             <span>
               {stageLabel}
               {elapsed > 0 ? ` · ${elapsed}s` : ''}
@@ -266,6 +246,7 @@ function CreativeTile({ creative, onOpen }: { creative: Creative; onOpen: () => 
               Couldn't generate this one
             </span>
             <button
+              type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 void retryCreative(creative.id);
@@ -275,16 +256,17 @@ function CreativeTile({ creative, onOpen }: { creative: Creative; onOpen: () => 
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 5,
-                fontSize: 11,
+                minHeight: 44,
+                fontSize: 12,
                 fontWeight: 600,
-                padding: '5px 10px',
+                padding: '6px 14px',
                 borderRadius: 999,
                 border: '1px solid var(--glass-line)',
                 color: 'var(--text)',
                 cursor: 'pointer',
               }}
             >
-              <RefreshCw size={12} /> Retry
+              <RefreshCw size={12} aria-hidden="true" /> Retry
             </button>
           </div>
         )}
@@ -313,6 +295,29 @@ function CreativeTile({ creative, onOpen }: { creative: Creative; onOpen: () => 
           {creative.status === 'ready' && creative.conditioning === 'text-only' ? ' · text-only fallback' : ''}
         </div>
       </div>
+    </>
+  );
+
+  const tileStyle = {
+    textAlign: 'left' as const,
+    borderRadius: 12,
+    overflow: 'hidden' as const,
+    padding: 0,
+    border: '1px solid var(--glass-line)',
+    width: '100%',
+    display: 'block',
+  };
+
+  if (isReady) {
+    return (
+      <button type="button" onClick={onOpen} className="glass" style={tileStyle}>
+        {tileContent}
+      </button>
+    );
+  }
+  return (
+    <div className="glass" style={tileStyle}>
+      {tileContent}
     </div>
   );
 }

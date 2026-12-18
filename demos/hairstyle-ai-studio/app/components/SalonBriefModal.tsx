@@ -8,23 +8,23 @@ interface SalonBriefModalProps {
   onClose: () => void;
   result: GeneratedImage | null;
   referenceImage?: string | null;
-  referenceUrl?: string | null;
 }
 
-// A stylist-ready summary the user can print, save as PDF, or show at the salon.
-// This replaces the old fake "Book Stylist" waitlist and delivers the app's core
-// promise: inspiration → iterate → walk into the salon ready.
 export const SalonBriefModal: React.FC<SalonBriefModalProps> = ({
   isOpen,
   onClose,
   result,
   referenceImage,
-  referenceUrl,
 }) => {
   const [notes, setNotes] = useState('');
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const previouslyFocused = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -33,10 +33,9 @@ export const SalonBriefModal: React.FC<SalonBriefModalProps> = ({
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onClose();
+        onCloseRef.current();
         return;
       }
-      // Simple focus trap.
       if (e.key === 'Tab' && dialogRef.current) {
         const focusable = dialogRef.current.querySelectorAll<HTMLElement>(
           'button, [href], input, textarea, select, [tabindex]:not([tabindex="-1"])'
@@ -59,7 +58,7 @@ export const SalonBriefModal: React.FC<SalonBriefModalProps> = ({
       document.removeEventListener('keydown', onKeyDown);
       previouslyFocused.current?.focus();
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   if (!isOpen || !result) return null;
 
@@ -67,7 +66,7 @@ export const SalonBriefModal: React.FC<SalonBriefModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fadeIn no-print"
+      className="salon-brief-modal fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/60 animate-fadeIn"
       onClick={onClose}
     >
       <div
@@ -75,96 +74,105 @@ export const SalonBriefModal: React.FC<SalonBriefModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby="salon-brief-title"
-        className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto border border-gray-200 dark:border-gray-800"
+        className="salon-brief-dialog bg-white dark:bg-slate-900 rounded-xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto border border-slate-200 dark:border-slate-800"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="relative p-5 sm:p-6">
+        <div className="salon-brief-body relative p-5 sm:p-6">
           <button
             ref={closeRef}
             type="button"
             onClick={onClose}
             aria-label="Close salon brief"
-            className="absolute right-3 top-3 inline-flex min-w-[44px] min-h-[44px] items-center justify-center rounded-xl text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800 dark:hover:text-gray-200 transition-colors no-print"
+            className="absolute right-3 top-3 inline-flex min-w-[44px] min-h-[44px] items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white transition-colors no-print"
           >
-            <X size={20} />
+            <X size={20} aria-hidden="true" />
           </button>
 
-          <div className="flex items-center gap-2 mb-4">
-            <div className="w-9 h-9 bg-primary-100 dark:bg-primary-900/30 text-primary-600 dark:text-primary-400 rounded-xl flex items-center justify-center">
-              <Scissors size={18} />
+          <div className="flex items-center gap-2.5 mb-4 pr-10 no-print">
+            <div className="w-9 h-9 bg-primary-50 dark:bg-primary-950 text-primary dark:text-primary-400 rounded-xl flex items-center justify-center shrink-0">
+              <Scissors size={18} aria-hidden="true" />
             </div>
             <div>
-              <h2 id="salon-brief-title" className="text-lg font-bold text-gray-900 dark:text-white">Take this to the salon</h2>
-              <p className="text-xs text-gray-500 dark:text-gray-400">Print or save this brief to show your stylist.</p>
+              <h2 id="salon-brief-title" className="text-lg font-bold text-slate-900 dark:text-white">
+                Salon brief
+              </h2>
+              <p className="text-xs text-slate-600 dark:text-slate-300">
+                Print or save this brief to show your stylist.
+              </p>
             </div>
           </div>
 
-          {/* Printable brief */}
-          <div className="salon-brief-print space-y-4 rounded-xl border border-gray-200 dark:border-gray-800 p-4 bg-gray-50/60 dark:bg-gray-950/40">
-            <div className="rounded-lg overflow-hidden border border-gray-200 dark:border-gray-800 bg-white">
+          <div className="salon-brief-print space-y-4 rounded-xl border border-slate-200 dark:border-slate-800 p-4 bg-slate-50 dark:bg-slate-950/50">
+            <div className="rounded-lg overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
               <img src={result.url} alt="Target hairstyle" className="w-full h-auto" />
             </div>
 
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Look</p>
-              <div className="text-base font-bold text-gray-900 dark:text-white">
+              <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">Look</p>
+              <div className="text-base font-bold text-slate-900 dark:text-white">
                 <MarkdownText text={result.title || 'Custom Hairstyle'} />
               </div>
             </div>
 
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Style details</p>
-              <p className="text-sm text-gray-700 dark:text-gray-300 whitespace-pre-wrap">{result.prompt || 'Not provided'}</p>
+              <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">Style details</p>
+              <p className="text-sm text-slate-800 dark:text-slate-200 whitespace-pre-wrap">
+                {result.prompt || 'Not provided'}
+              </p>
             </div>
 
             {result.outputLayout && (
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Reference layout</p>
-                <p className="text-sm text-gray-700 dark:text-gray-300 capitalize">{result.outputLayout.replace('-', ' / ')}</p>
+                <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">Reference layout</p>
+                <p className="text-sm text-slate-800 dark:text-slate-200 capitalize">
+                  {result.outputLayout.replace('-', ' / ')}
+                </p>
               </div>
             )}
 
-            {(referenceImage || referenceUrl) && (
+            {referenceImage && (
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Inspiration reference</p>
-                {referenceImage && (
-                  <img src={referenceImage} alt="Inspiration reference" className="mt-1 w-24 h-24 object-cover rounded-lg border border-gray-200 dark:border-gray-800" />
-                )}
-                {referenceUrl && (
-                  <p className="text-xs text-gray-600 dark:text-gray-400 break-all mt-1">{referenceUrl}</p>
-                )}
+                <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">Inspiration reference</p>
+                <img
+                  src={referenceImage}
+                  alt="Inspiration reference"
+                  className="mt-1 w-24 h-24 object-cover rounded-lg border border-slate-200 dark:border-slate-800"
+                />
               </div>
             )}
 
             <div>
-              <label htmlFor="salon-notes" className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Notes for your stylist</label>
+              <label htmlFor="salon-notes" className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                Notes for your stylist
+              </label>
               <textarea
                 id="salon-notes"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 rows={3}
-                placeholder="e.g. keep length below the shoulders, low-maintenance, book for next Saturday…"
-                className="mt-1 w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-sm text-gray-900 dark:text-white focus:ring-2 focus:ring-primary-500 outline-none"
+                placeholder="e.g. keep length below the shoulders, low-maintenance…"
+                className="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-base sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-500 dark:placeholder:text-slate-400"
               />
             </div>
           </div>
 
-          {/* Actions */}
           <div className="mt-5 flex flex-col sm:flex-row gap-2 no-print">
             <button
               type="button"
               onClick={() => window.print()}
-              className="flex-1 min-h-[44px] flex items-center justify-center gap-2 py-3 px-4 bg-primary-600 hover:bg-primary-700 text-white font-semibold rounded-xl transition-all shadow-lg"
+              className="flex-1 min-h-[44px] flex items-center justify-center gap-2 py-2.5 px-4 bg-primary hover:bg-primary-700 text-white font-semibold text-sm rounded-xl transition-colors"
             >
-              <Printer size={16} /> Print / Save as PDF
+              <Printer size={16} aria-hidden="true" />
+              <span>Print / Save PDF</span>
             </button>
             <a
               href={mapsUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex-1 min-h-[44px] flex items-center justify-center gap-2 py-3 px-4 bg-gray-900 dark:bg-white text-white dark:text-gray-900 font-semibold rounded-xl transition-all"
+              className="flex-1 min-h-[44px] flex items-center justify-center gap-2 py-2.5 px-4 bg-slate-900 hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200 text-white font-semibold text-sm rounded-xl transition-colors"
             >
-              <MapPin size={16} /> Find salons nearby
+              <MapPin size={16} aria-hidden="true" />
+              <span>Find salons nearby</span>
             </a>
           </div>
         </div>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sparkles, Check } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { STYLES } from '../data/styleOptions';
 import { PresetImage } from './PresetImage';
 
@@ -16,9 +16,12 @@ export const StyleGrid: React.FC<StyleGridProps> = ({
   selectedStyle = '',
   activeTab,
   onTabChange,
-  title
+  title,
 }) => {
-  const filteredStyles = STYLES.filter(section => {
+  const CategoryHeading = title ? 'h3' : 'h2';
+  const ItemHeading = title ? 'h4' : 'h3';
+
+  const filteredStyles = STYLES.filter((section) => {
     if (activeTab === 'All') return true;
     if (activeTab === 'Women') return section.category.includes('Women');
     if (activeTab === 'Men') return section.category.includes('Men');
@@ -26,41 +29,42 @@ export const StyleGrid: React.FC<StyleGridProps> = ({
   });
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between px-1">
-        <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-start">
-            {title && <h3 className="text-xs font-bold text-gray-800 dark:text-gray-200 uppercase tracking-wider">{title}</h3>}
-            <div className="flex gap-1 bg-slate-100 dark:bg-slate-900/60 p-1 rounded-full border border-slate-200/40 dark:border-slate-800">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-3">
+          {title && <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{title}</h2>}
+          <div className="inline-flex gap-1 bg-slate-100 dark:bg-slate-900 p-1 rounded-xl border border-slate-200 dark:border-slate-800">
             {(['All', 'Women', 'Men'] as const).map((tab) => (
-                <button
+              <button
                 key={tab}
                 type="button"
                 onClick={() => onTabChange(tab)}
                 aria-pressed={activeTab === tab}
-                className={`min-h-[44px] px-3.5 py-1.5 rounded-full text-xs font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
-                    activeTab === tab
-                    ? 'bg-primary-600 text-white shadow-sm'
-                    : 'text-gray-500 hover:text-gray-900 dark:hover:text-gray-100'
+                className={`min-h-[44px] px-4 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                  activeTab === tab
+                    ? 'bg-primary text-white'
+                    : 'text-slate-700 hover:text-slate-900 hover:bg-white/70 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800'
                 }`}
-                >
+              >
                 {tab}
-                </button>
+              </button>
             ))}
-            </div>
+          </div>
         </div>
-        <p className="text-[10px] text-gray-400 font-medium hidden sm:block">Select a vibe to start</p>
+        <p className="text-xs text-slate-600 dark:text-slate-300 hidden sm:block">
+          Pick a preset or write your own above
+        </p>
       </div>
 
       <div className="space-y-6">
         {filteredStyles.map((section) => (
-          <div key={section.category} className="space-y-2.5">
-            <h3 className="text-[10px] font-black text-gray-400 dark:text-gray-500 uppercase tracking-widest pl-1 mb-2.5 flex items-center gap-2">
-              <span className="w-1 h-3.5 bg-primary rounded-full"></span>
+          <section key={section.category} className="space-y-2.5">
+            <CategoryHeading className="text-sm font-semibold text-slate-800 dark:text-slate-200">
               {section.category}
-            </h3>
+            </CategoryHeading>
 
-            {/* Scrollable horizontal filmstrip on mobile, standard grid on desktop */}
-            <div className="flex sm:grid overflow-x-auto sm:overflow-visible gap-4 pb-4 sm:pb-0 -mx-4 px-4 sm:mx-0 sm:px-0 snap-x sm:snap-none hide-scrollbar sm:grid-cols-2 lg:grid-cols-4">
+            {/* Horizontal scroll filmstrip inside container on mobile; grid on sm+ */}
+            <div className="flex sm:grid overflow-x-auto sm:overflow-visible gap-3 pb-2 sm:pb-0 snap-x sm:snap-none hide-scrollbar sm:grid-cols-2 lg:grid-cols-4">
               {section.items.map((item) => {
                 const isSelected = String(selectedStyle || '').includes(item.label);
 
@@ -69,51 +73,37 @@ export const StyleGrid: React.FC<StyleGridProps> = ({
                     type="button"
                     key={item.id}
                     aria-pressed={isSelected}
-                    aria-label={`${isSelected ? 'Selected' : 'Try'} ${item.label}: ${item.desc}`}
+                    aria-label={`${isSelected ? 'Selected' : 'Select'} ${item.label}: ${item.desc}`}
                     onClick={() => onSelect(`${item.label}: ${item.desc}`)}
-                    className={`
-                      relative group rounded-2xl overflow-hidden text-left bg-white dark:bg-slate-900 border transition-all duration-300
-                      snap-start shrink-0 w-[220px] sm:w-auto sm:shrink
-                      focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary-500/40
-                      ${isSelected
-                        ? 'ring-4 ring-primary-500/20 border-primary-500 shadow-lg scale-[1.01] z-10'
-                        : 'border-slate-100 dark:border-slate-800/80 hover:border-primary-300 dark:hover:border-primary-800 hover:shadow-md'}
-                    `}
+                    className={`relative group rounded-xl overflow-hidden text-left bg-white dark:bg-slate-900 transition-colors snap-start shrink-0 w-[200px] sm:w-auto sm:shrink ${
+                      isSelected
+                        ? 'border-2 border-primary ring-2 ring-primary/20'
+                        : 'border border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-600'
+                    }`}
                   >
-                    <div className="aspect-[4/3] relative overflow-hidden">
+                    <div className="aspect-[4/3] relative overflow-hidden bg-slate-100 dark:bg-slate-800">
                       <PresetImage src={item.img} alt={item.label} />
-                      <div className={`absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/20 to-transparent transition-all duration-300 ${isSelected ? 'opacity-100' : 'opacity-50 group-hover:opacity-90'}`} />
-
-                      <div className={`absolute inset-0 flex items-center justify-center transition-all duration-300 ${isSelected ? 'opacity-100 scale-100' : 'opacity-100 sm:opacity-0 scale-100 sm:scale-95 sm:group-hover:opacity-100 sm:group-hover:scale-100 sm:group-focus-visible:opacity-100'}`}>
-                        <span
-                          className={`
-                            px-3.5 py-1.5 rounded-full font-bold text-xs flex items-center gap-1.5 transition-all shadow-md
-                            ${isSelected
-                              ? 'bg-white text-primary'
-                              : 'bg-primary text-white hover:bg-primary-600'}
-                          `}
-                        >
-                          <Sparkles size={12} fill={isSelected ? 'currentColor' : 'none'} />
-                          {isSelected ? 'Applied' : 'Try Vibe'}
+                      {isSelected && (
+                        <span className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-lg bg-primary px-2 py-1 text-[11px] font-semibold text-white shadow-sm">
+                          <Check size={12} strokeWidth={2.5} aria-hidden="true" />
+                          <span>Selected</span>
                         </span>
-                      </div>
+                      )}
                     </div>
 
-                    <div className="p-3 relative bg-white dark:bg-slate-900">
-                      <h4 className="text-gray-900 dark:text-white font-extrabold text-xs leading-tight mb-0.5">{item.label}</h4>
-                      <p className="text-gray-500 dark:text-slate-400 text-[10px] leading-snug line-clamp-1">{item.desc}</p>
-
-                      {isSelected && (
-                        <div className="absolute top-3 right-3 text-primary">
-                           <Check size={14} strokeWidth={3} />
-                        </div>
-                      )}
+                    <div className="p-3 bg-white dark:bg-slate-900">
+                      <ItemHeading className="text-slate-900 dark:text-white font-semibold text-sm leading-tight">
+                        {item.label}
+                      </ItemHeading>
+                      <p className="text-slate-600 dark:text-slate-300 text-xs leading-snug mt-0.5 line-clamp-1">
+                        {item.desc}
+                      </p>
                     </div>
                   </button>
                 );
               })}
             </div>
-          </div>
+          </section>
         ))}
       </div>
     </div>

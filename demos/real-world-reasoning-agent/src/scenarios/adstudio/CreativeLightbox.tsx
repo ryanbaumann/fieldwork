@@ -1,6 +1,8 @@
+import { useEffect, useRef } from 'react';
 import { X, Download } from 'lucide-react';
 import { useAdStudio } from './store';
 import { getImage } from '@/genui/images';
+import { useModalFocusTrap } from '@/shell/useModalFocusTrap';
 
 /**
  * Full-bleed viewer for a single generated creative. Opened from the CampaignBoard
@@ -13,6 +15,23 @@ export function CreativeLightbox() {
   const setLightbox = useAdStudio((s) => s.setLightbox);
 
   const creative = id ? creatives.find((c) => c.id === id) : undefined;
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+
+  useModalFocusTrap(Boolean(creative), dialogRef, { initialFocusRef: closeBtnRef });
+
+  useEffect(() => {
+    if (!creative) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setLightbox(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [creative, setLightbox]);
+
   if (!creative) return null;
 
   const src = creative.imageRef ? getImage(creative.imageRef) : undefined;
@@ -29,6 +48,9 @@ export function CreativeLightbox() {
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={creative.headline || 'Generated ad creative'}
       onClick={() => setLightbox(null)}
       style={{
         position: 'absolute',
@@ -42,13 +64,15 @@ export function CreativeLightbox() {
       }}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
         className="glass"
         style={{
           borderRadius: 18,
           overflow: 'hidden',
           maxWidth: 'min(520px, 92vw)',
-          maxHeight: '90vh',
+          maxHeight: '90dvh',
           display: 'flex',
           flexDirection: 'column',
           border: '1px solid var(--glass-line)',
@@ -59,10 +83,12 @@ export function CreativeLightbox() {
             <img
               src={src}
               alt={creative.headline}
-              style={{ width: '100%', maxHeight: '62vh', objectFit: 'contain', display: 'block' }}
+              style={{ width: '100%', maxHeight: '62dvh', objectFit: 'contain', display: 'block' }}
             />
           )}
           <button
+            ref={closeBtnRef}
+            type="button"
             onClick={() => setLightbox(null)}
             aria-label="Close"
             className="glass"
@@ -70,8 +96,10 @@ export function CreativeLightbox() {
               position: 'absolute',
               top: 10,
               right: 10,
-              width: 30,
-              height: 30,
+              minWidth: 44,
+              minHeight: 44,
+              width: 44,
+              height: 44,
               borderRadius: 999,
               display: 'grid',
               placeItems: 'center',
@@ -79,7 +107,7 @@ export function CreativeLightbox() {
               cursor: 'pointer',
             }}
           >
-            <X size={15} />
+            <X size={16} aria-hidden="true" />
           </button>
           <span
             style={{
@@ -109,6 +137,7 @@ export function CreativeLightbox() {
               {creative.style} · {creative.format}
             </div>
             <button
+              type="button"
               onClick={download}
               disabled={!src}
               className="glass"
@@ -116,7 +145,8 @@ export function CreativeLightbox() {
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 6,
-                padding: '7px 12px',
+                minHeight: 44,
+                padding: '8px 14px',
                 borderRadius: 10,
                 border: '1px solid var(--glass-line)',
                 fontSize: 12.5,

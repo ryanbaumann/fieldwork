@@ -44,9 +44,9 @@ export async function shareActiveRun(): Promise<void> {
   }
   const url = buildReplayUrl({ scenario, cityId: s.cityId, prompt: firstPrompt });
   try {
-    const result = await shareOrCopy({ url, title: 'Atlas — watch this run live', text: firstPrompt });
+    const result = await shareOrCopy({ url, title: 'Atlas: watch this run live', text: firstPrompt });
     if (result === 'copied') {
-      s.pushToast('info', 'Replay link copied — anyone who opens it watches Atlas run this live.');
+      s.pushToast('info', 'Replay link copied. Anyone who opens it watches Atlas run this live.');
     }
   } catch {
     // User dismissed the share sheet, or sharing is unavailable — no-op.

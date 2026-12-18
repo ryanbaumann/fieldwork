@@ -3,9 +3,13 @@ import * as geo from '../src/geo.js';
 import * as units from '../src/units.js';
 import * as urlState from '../src/urlState.js';
 import * as photos from '../src/photos.js';
-import { proxiedPhotoUrl } from '../src/photoUrl.js';
+import { proxiedPhotoUrl, athleteAvatarUrl } from '../src/photoUrl.js';
 import * as strava from '../src/strava.js';
 import * as icons from '../src/activityIcons.js';
+import * as uiHelpers from '../src/uiHelpers.js';
+import { getTourSettings, loadTourRoute } from '../src/followCamera.js';
+import { computeBoundsFromPath } from '../src/gmp.js';
+import { demoActivities } from '../src/demoData.js';
 
 // Setup Mock LocalStorage for Strava tests
 const mockLocalStorage = (() => {
@@ -48,6 +52,17 @@ describe('src/photoUrl.js', () => {
         expect(proxiedPhotoUrl(unsupported)).toBe(unsupported);
         expect(proxiedPhotoUrl(insecure)).toBe(insecure);
         expect(proxiedPhotoUrl(customPort)).toBe(customPort);
+    });
+
+    test('athleteAvatarUrl accepts allowlisted https URLs and rejects relative or untrusted URLs', () => {
+        const valid = 'https://dgalywyr863hv.cloudfront.net/pictures/athletes/123/medium.jpg';
+        expect(athleteAvatarUrl(valid)).toBe(valid);
+        expect(athleteAvatarUrl('https://lh3.googleusercontent.com/a/photo')).toBe('https://lh3.googleusercontent.com/a/photo');
+        expect(athleteAvatarUrl('avatar/athlete/medium.png')).toBeNull();
+        expect(athleteAvatarUrl('')).toBeNull();
+        expect(athleteAvatarUrl(null)).toBeNull();
+        expect(athleteAvatarUrl('http://dgalywyr863hv.cloudfront.net/photo.jpg')).toBeNull();
+        expect(athleteAvatarUrl('https://evil.example/avatar.jpg')).toBeNull();
     });
 });
 
@@ -207,6 +222,78 @@ describe('src/urlState.js', () => {
         expect(urlState.readUrlState('?activity_id=../athlete').activityId).toBeNull();
         expect(urlState.readUrlState('?activity_id=abc123').activityId).toBeNull();
         expect(urlState.buildUrlParams({ activityId: '../athlete' })).toBe('');
+    });
+
+    test('readUrlState and buildUrlParams persist valid units and ignore invalid values', () => {
+        expect(urlState.readUrlState('?units=metric').units).toBe('metric');
+        expect(urlState.readUrlState('?units=imperial').units).toBe('imperial');
+        expect(urlState.readUrlState('?units=knots').units).toBeNull();
+        expect(urlState.readUrlState('').units).toBeNull();
+
+        expect(urlState.buildUrlParams({ units: 'metric' })).toBe('units=metric');
+        expect(urlState.buildUrlParams({ units: 'imperial' })).toBe('units=imperial');
+        expect(urlState.buildUrlParams({ units: 'invalid' }, '?units=metric')).toBe('');
+    });
+});
+
+describe('src/uiHelpers.js', () => {
+    test('shouldIgnoreGlobalSpaceKey ignores interactive controls and allows map/body', () => {
+        const makeTarget = (matchedSelector) => ({
+            closest: (selector) => (matchedSelector && selector.includes(matchedSelector) ? {} : null)
+        });
+
+        expect(uiHelpers.shouldIgnoreGlobalSpaceKey(makeTarget('button'))).toBe(true);
+        expect(uiHelpers.shouldIgnoreGlobalSpaceKey(makeTarget('a'))).toBe(true);
+        expect(uiHelpers.shouldIgnoreGlobalSpaceKey(makeTarget('summary'))).toBe(true);
+        expect(uiHelpers.shouldIgnoreGlobalSpaceKey(makeTarget('input'))).toBe(true);
+        expect(uiHelpers.shouldIgnoreGlobalSpaceKey(makeTarget('select'))).toBe(true);
+        expect(uiHelpers.shouldIgnoreGlobalSpaceKey(makeTarget('textarea'))).toBe(true);
+        expect(uiHelpers.shouldIgnoreGlobalSpaceKey(makeTarget('[role="button"]'))).toBe(true);
+        expect(uiHelpers.shouldIgnoreGlobalSpaceKey(makeTarget('[role="radio"]'))).toBe(true);
+
+        expect(uiHelpers.shouldIgnoreGlobalSpaceKey({ closest: () => null })).toBe(false);
+        expect(uiHelpers.shouldIgnoreGlobalSpaceKey(null)).toBe(false);
+    });
+
+    test('resolveInitialDemoRouteId defaults to featured Alpine Ride and respects valid demo IDs', () => {
+        expect(uiHelpers.resolveInitialDemoRouteId(null, demoActivities)).toBe('demo-alpine-ride');
+        expect(uiHelpers.resolveInitialDemoRouteId('demo-unknown', demoActivities)).toBe('demo-alpine-ride');
+        expect(uiHelpers.resolveInitialDemoRouteId('demo-coastal-run', demoActivities)).toBe('demo-coastal-run');
+        expect(demoActivities.map((a) => a.name)).toEqual(['Alpine Ride', 'Coastal Run']);
+    });
+
+    test('formatCameraLength and matchingCameraPreset reflect imperial/metric and presets', () => {
+        expect(uiHelpers.formatCameraLength(120, false)).toBe('120 m');
+        expect(uiHelpers.formatCameraLength(120, true)).toBe('394 ft');
+        expect(uiHelpers.matchingCameraPreset(uiHelpers.CAMERA_PRESETS.close)).toBe('close');
+        expect(uiHelpers.matchingCameraPreset(uiHelpers.CAMERA_PRESETS.scenic)).toBe('scenic');
+        expect(uiHelpers.matchingCameraPreset(uiHelpers.CAMERA_PRESETS.overhead)).toBe('overhead');
+        expect(uiHelpers.matchingCameraPreset({ height: 99, range: 500, tilt: 60 })).toBeNull();
+    });
+
+    test('followCamera defaults and loadTourRoute preserve scenic camera preset', async () => {
+        expect(uiHelpers.matchingCameraPreset(getTourSettings())).toBe('scenic');
+        const alpinePolyline = demoActivities[0].map.polyline;
+        const alpineCoords = JSON.parse(alpinePolyline.slice(5));
+        await loadTourRoute(alpineCoords);
+        expect(uiHelpers.matchingCameraPreset(getTourSettings())).toBe('scenic');
+
+        const coastalPolyline = demoActivities[1].map.polyline;
+        const coastalCoords = JSON.parse(coastalPolyline.slice(5));
+        await loadTourRoute(coastalCoords);
+        expect(uiHelpers.matchingCameraPreset(getTourSettings())).toBe('scenic');
+    });
+
+    test('computeBoundsFromPath calculates center and corners without LatLng.toJSON()', () => {
+        expect(computeBoundsFromPath([])).toBeNull();
+        const bounds = computeBoundsFromPath([
+            { lat: 46.5, lng: 11.8 },
+            { lat: () => 46.7, lng: () => 12.0 }
+        ]);
+        expect(bounds.center.lat).toBeCloseTo(46.6);
+        expect(bounds.center.lng).toBeCloseTo(11.9);
+        expect(bounds.ne).toEqual({ lat: 46.7, lng: 12.0 });
+        expect(bounds.sw).toEqual({ lat: 46.5, lng: 11.8 });
     });
 });
 

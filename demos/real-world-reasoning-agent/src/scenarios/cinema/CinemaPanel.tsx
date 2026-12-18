@@ -39,8 +39,7 @@ export function CinemaPanel() {
       <div>
         <h2 style={{ fontSize: 20, marginBottom: 4 }}>Take the city shot-by-shot</h2>
         <p style={{ color: 'var(--text-dim)', fontSize: 13, lineHeight: 1.45 }}>
-          Pick a route. The camera moves, pins the landmark, and narration starts with the shot —
-          not after it.
+          Pick a route. The camera moves, pins the landmark, and narration starts with the shot, not after it.
         </p>
       </div>
 
@@ -49,6 +48,7 @@ export function CinemaPanel() {
           {TOURS.map((t) => (
             <button
               key={t.id}
+              type="button"
               onClick={() => startTour(t.id)}
               className="glass"
               style={{
@@ -71,6 +71,7 @@ export function CinemaPanel() {
             </button>
           ))}
           <button
+            type="button"
             onClick={() => sendToCopilot('Fly me to the Colosseum in Rome and tell me about it.')}
             style={{
               padding: '11px 14px',
@@ -103,18 +104,20 @@ export function CinemaPanel() {
           {VIDEO_GEN_ENABLED && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <button
+                type="button"
                 onClick={() => void generateTourVideo()}
                 disabled={video.status === 'loading'}
                 style={{
                   position: 'relative',
-                  padding: '12px 14px',
+                  minHeight: 44,
+                  padding: '11px 14px',
                   borderRadius: 12,
                   background:
                     video.status === 'loading'
                       ? 'var(--accent-soft)'
-                      : 'linear-gradient(135deg, #f472b6 0%, #a855f7 100%)',
+                      : 'var(--brand-accent)',
                   border: '1px solid var(--glass-line)',
-                  color: video.status === 'loading' ? 'var(--text)' : '#0b0e14',
+                  color: video.status === 'loading' ? 'var(--text)' : 'var(--brand-ink)',
                   fontWeight: 700,
                   fontSize: 13,
                   display: 'inline-flex',
@@ -123,7 +126,6 @@ export function CinemaPanel() {
                   gap: 8,
                   opacity: video.status === 'loading' ? 0.7 : 1,
                   cursor: video.status === 'loading' ? 'default' : 'pointer',
-                  boxShadow: video.status === 'loading' ? 'none' : '0 4px 18px rgba(244,114,182,0.32)',
                 }}
               >
                 <Clapperboard size={15} />

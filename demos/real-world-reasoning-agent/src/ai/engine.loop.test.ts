@@ -27,6 +27,7 @@ import {
 } from './engine';
 import { useAtlas } from '@/state/store';
 import { useMission } from '@/mission/store';
+import { clearExplorerContext, setExplorerContext } from '@/explorer/context';
 
 type ScriptedTurn = Part[];
 
@@ -65,6 +66,7 @@ function resetStores(): void {
     markers: [],
   });
   useMission.getState().reset('sf');
+  clearExplorerContext();
 }
 
 beforeEach(() => {
@@ -456,6 +458,71 @@ describe('isRateLimitError and isRetryableStreamError', () => {
     expect(isRetryableStreamError(new Error('Your prepayment credits are depleted'))).toBe(false);
     expect(isRetryableStreamError(new Error('429 Too Many Requests'))).toBe(false);
     expect(isRetryableStreamError({ status: 429 })).toBe(false);
+  });
+});
+
+describe('Explorer -> follow-up CopilotEngine context', () => {
+  beforeEach(resetStores);
+
+  it('injects the active Explorer shortlist and constraints into follow-up chat turns', async () => {
+    let sentMessage: unknown;
+    h.chat = {
+      async sendMessageStream({ message }: { message: string | Part[] }) {
+        sentMessage = message;
+        return (async function* () {
+          yield { candidates: [{ content: { parts: [text('Blue Bottle has pour-over coffee and patio seating.')] } }] };
+        })();
+      },
+    };
+
+    setExplorerContext(
+      {
+        places: [],
+        view: {
+          schemaVersion: '1',
+          surfaceId: 'universal-explorer',
+          revision: 3,
+          stage: 'ready',
+          narrative: 'Blue Bottle is inside the 10-minute walk limit.',
+          query: 'Coffee within a 10-minute walk',
+          dataMode: 'live',
+          travelMode: 'WALK',
+          currentWeatherRequested: false,
+          maxTravelMinutes: 10,
+          winnerId: 'ChIJN1t_tDeuEmsRUsoyG83frY4',
+          candidates: [
+            {
+              id: 'ChIJN1t_tDeuEmsRUsoyG83frY4',
+              label: 'Blue Bottle Ferry Building',
+              location: { lat: 37.7955, lng: -122.3937 },
+              placeUrl: 'https://maps.google.com/?cid=1',
+              attribution: { title: 'Google Maps', url: 'https://maps.google.com' },
+              routeStatus: 'verified',
+              eligible: true,
+              rank: 1,
+              route: {
+                distanceMeters: 420,
+                durationSeconds: 300,
+                attribution: { title: 'Google Maps', url: 'https://maps.google.com' },
+              },
+            },
+          ],
+          limitations: [],
+          capabilityProfile: [],
+        },
+      },
+      'Blue Bottle Ferry Building is a 5 min walk away.',
+    );
+
+    const engine = new CopilotEngine('concierge', '', [], 'sf');
+    await engine.send('Tell me more about Blue Bottle Ferry Building');
+
+    expect(typeof sentMessage).toBe('string');
+    expect(sentMessage as string).toContain('Active explorer shortlist');
+    expect(sentMessage as string).toContain('Coffee within a 10-minute walk');
+    expect(sentMessage as string).toContain('WALK within 10 minutes');
+    expect(sentMessage as string).toContain('Blue Bottle Ferry Building');
+    expect(sentMessage as string).toContain('<user_request>\nTell me more about Blue Bottle Ferry Building\n</user_request>');
   });
 });
 

@@ -309,16 +309,20 @@ async function refreshAccessToken() {
     }
 }
 
-export function getStravaAuthUrl() {
-    if (!STRAVA_CLIENT_ID || !STRAVA_REDIRECT_URI) {
+export function buildStravaAuthorizeUrl(clientId, redirectUri, state) {
+    const stravaAuthScope = 'activity:read_all';
+    return `https://www.strava.com/oauth/authorize?client_id=${clientId}&response_type=code&redirect_uri=${encodeURIComponent(redirectUri)}&approval_prompt=auto&scope=${stravaAuthScope}&state=${state}`;
+}
+
+export function getStravaAuthUrl(clientId = STRAVA_CLIENT_ID) {
+    if (!clientId || !STRAVA_REDIRECT_URI) {
         error("Strava Client ID or Redirect URI missing from environment variables.");
         showError("Configuration error: Cannot initiate Strava connection.");
         return null;
     }
     const state = crypto.randomUUID();
     sessionStorage.setItem('oauth_state', state);
-    const stravaAuthScope = 'activity:read_all';
-    return `https://www.strava.com/oauth/authorize?client_id=${STRAVA_CLIENT_ID}&response_type=code&redirect_uri=${encodeURIComponent(STRAVA_REDIRECT_URI)}&approval_prompt=auto&scope=${stravaAuthScope}&state=${state}`;
+    return buildStravaAuthorizeUrl(clientId, STRAVA_REDIRECT_URI, state);
 }
 
 // --- Strava API Fetching ---

@@ -86,6 +86,7 @@ export interface ExplorerView {
   revision: number;
   stage: ExplorerStage;
   narrative: string;
+  recommendation?: string;
   query: string;
   dataMode: 'sample' | 'live';
   groundedSummary?: string;

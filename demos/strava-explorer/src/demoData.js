@@ -51,7 +51,7 @@ export const demoActivities = [
     {
         id: "demo-alpine-ride",
         id_str: "demo-alpine-ride",
-        name: "Alpine Ride 🚴",
+        name: "Alpine Ride",
         distance: currentDistAlpine,
         moving_time: 4200,
         total_elevation_gain: 1105,
@@ -91,7 +91,7 @@ export const demoActivities = [
     {
         id: "demo-coastal-run",
         id_str: "demo-coastal-run",
-        name: "Coastal Run 🏃",
+        name: "Coastal Run",
         distance: currentDistCoastal,
         moving_time: 2100,
         total_elevation_gain: 28,

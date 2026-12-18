@@ -324,14 +324,14 @@ createServer(async (req, res) => {
     if (!gmpKey) return send(res, 500, 'GMP server key is not configured');
     if (url.pathname === '/gmp/placephoto') {
       if (req.method !== 'GET') return sendProxy(res, 'gmp:photo', 405, 'Photo proxy only accepts GET');
-      if (!sameOrigin(req) || !rate(req, 'gmp', gmpLimit * 10)) return sendProxy(res, 'gmp:photo', 429, 'The demo is busy right now — try again in a few minutes');
+      if (!sameOrigin(req) || !rate(req, 'gmp', gmpLimit * 10)) return sendProxy(res, 'gmp:photo', 429, 'The demo is busy right now. Try again in a few minutes.');
       const target = allowedPhotoTarget(url.searchParams.get('url') || ''); if (!target) return sendProxy(res, 'gmp:photo', 400, 'Unsupported photo URL');
       return proxy(req, res, target, { endpoint: 'gmp:photo' });
     }
     const isTile = url.pathname.includes('/heatmapTiles/') || url.pathname.includes('/streetview') || url.pathname.includes('/staticmap');
     const endpoint = isTile ? 'gmp:tile' : 'gmp';
     const limit = isTile ? gmpLimit * 10 : gmpLimit;
-    if (!sameOrigin(req) || !rate(req, 'gmp', limit)) return sendProxy(res, endpoint, 429, 'The demo is busy right now — try again in a few minutes');
+    if (!sameOrigin(req) || !rate(req, 'gmp', limit)) return sendProxy(res, endpoint, 429, 'The demo is busy right now. Try again in a few minutes.');
     const target = gmpTarget(url.pathname, url.search, req.method || 'GET'); if (!target) return sendProxy(res, endpoint, 404, 'Unknown GMP proxy route');
     return proxy(req, res, target, { endpoint });
   }
@@ -341,7 +341,7 @@ createServer(async (req, res) => {
   // server just logs a structured, content-free counter. No consent -> 403.
   if (url.pathname === '/metadata') {
     if (req.method !== 'POST') return send(res, 405, 'Metadata only accepts POST');
-    if (!sameOrigin(req) || !rate(req, 'gmp', gmpLimit)) return send(res, 429, 'The demo is busy right now — try again in a few minutes');
+    if (!sameOrigin(req) || !rate(req, 'gmp', gmpLimit)) return send(res, 429, 'The demo is busy right now. Try again in a few minutes.');
     if (req.headers['x-atlas-consent'] !== '1') return send(res, 403, 'Diagnostics consent required');
     let buf;
     try { buf = await body(req); } catch (e) { return send(res, e.message === 'body_too_large' ? 413 : 400, 'Invalid request body'); }
@@ -358,7 +358,7 @@ createServer(async (req, res) => {
   if (url.pathname.startsWith('/ai/')) {
     resetDaily();
     if (req.method !== 'POST') return send(res, 405, 'AI proxy only accepts POST');
-    if (!sameOrigin(req) || !rate(req, 'ai', aiLimit)) return sendProxy(res, 'ai', 429, 'The demo is busy right now — try again in a few minutes');
+    if (!sameOrigin(req) || !rate(req, 'ai', aiLimit)) return sendProxy(res, 'ai', 429, 'The demo is busy right now. Try again in a few minutes.');
     const credential = selectGeminiCredential(req.headers, geminiKey);
     if (credential.source === 'invalid') return sendProxy(res, 'ai', 401, 'Gemini key is invalid');
     if (credential.source === 'none') return sendProxy(res, 'ai', 500, 'Gemini key is not configured');
@@ -376,7 +376,7 @@ createServer(async (req, res) => {
     // The hosted demo has a shared spend cap. A personal key uses its owner's
     // project quota while remaining subject to this service's per-IP rate limit.
     if (credential.source === 'hosted' && daily.ai >= dailyAiCap) {
-      return sendProxy(res, 'ai', 429, 'The demo is busy right now — try again in a few minutes');
+      return sendProxy(res, 'ai', 429, 'The demo is busy right now. Try again in a few minutes.');
     }
     // Interactions API (omni video): the model lives in the body, so buffer +
     // parse it, enforce the same allowlist, then forward with the longer video timeout.
@@ -391,7 +391,7 @@ createServer(async (req, res) => {
         return sendProxy(res, 'ai', 429, 'Video generation requires a personal Gemini API key on this demo');
       }
       if (credential.source === 'hosted' && daily.inputBytes + buf.length > dailyAiInputBytes) {
-        return sendProxy(res, 'ai', 429, 'The hosted Gemini daily budget is exhausted — connect a personal key to continue');
+        return sendProxy(res, 'ai', 429, 'The hosted Gemini daily budget is exhausted. Connect a personal key to continue.');
       }
       if (credential.source === 'hosted') {
         daily.ai++;
@@ -410,7 +410,7 @@ createServer(async (req, res) => {
     try { buf = await body(req); } catch (e) { return send(res, e.message === 'body_too_large' ? 413 : 400, 'Invalid request body'); }
     if (credential.source === 'hosted') {
       if (daily.inputBytes + buf.length > dailyAiInputBytes) {
-        return sendProxy(res, 'ai', 429, 'The hosted Gemini daily budget is exhausted — connect a personal key to continue');
+        return sendProxy(res, 'ai', 429, 'The hosted Gemini daily budget is exhausted. Connect a personal key to continue.');
       }
       try { buf = capGenerateContentRequest(buf, hostedAiMaxOutputTokens); }
       catch { return sendProxy(res, 'ai', 400, 'Invalid Gemini request body'); }

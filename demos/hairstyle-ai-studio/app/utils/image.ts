@@ -9,13 +9,15 @@ const DEFAULT_QUALITY = 0.85;
 
 export class ImageValidationError extends Error {}
 
-const readFileAsDataUrl = (file: File): Promise<string> =>
+const readBlobAsDataUrl = (blob: Blob): Promise<string> =>
   new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onloadend = () => resolve(reader.result as string);
     reader.onerror = () => reject(new ImageValidationError('Could not read that file.'));
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(blob);
   });
+
+const readFileAsDataUrl = (file: File): Promise<string> => readBlobAsDataUrl(file);
 
 const loadImage = (src: string): Promise<HTMLImageElement> =>
   new Promise((resolve, reject) => {
@@ -71,5 +73,18 @@ export const processImageFile = async (
     throw new ImageValidationError('That image is too large. Please pick one under 15 MB.');
   }
   const dataUrl = await readFileAsDataUrl(file);
+  return downscaleDataUrl(dataUrl, maxEdge);
+};
+
+export const loadSampleImageAsDataUrl = async (
+  sampleUrl: string,
+  maxEdge: number = DEFAULT_MAX_EDGE
+): Promise<string> => {
+  const response = await fetch(sampleUrl);
+  if (!response.ok) {
+    throw new ImageValidationError('Could not load that sample portrait.');
+  }
+  const blob = await response.blob();
+  const dataUrl = await readBlobAsDataUrl(blob);
   return downscaleDataUrl(dataUrl, maxEdge);
 };

@@ -51,6 +51,7 @@ export interface HistoryItem {
   id: string;
   timestamp: number;
   topic: string;
+  refinementNote?: string;
   mode: VisualMode;
   aspect: AspectRatio;
   prompt: string;

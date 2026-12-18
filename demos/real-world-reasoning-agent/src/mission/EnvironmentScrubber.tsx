@@ -38,10 +38,11 @@ export function EnvironmentScrubber() {
       </header>
 
       <div className="env-scrubber__controls">
-        <label className="env-scrubber__control">
+        <label className="env-scrubber__control" htmlFor="env-scrubber-hour">
           <span className="env-scrubber__label">Time</span>
           <div className="env-scrubber__input-group">
             <input
+              id="env-scrubber-hour"
               type="range"
               min="0"
               max="23"
@@ -49,7 +50,7 @@ export function EnvironmentScrubber() {
               onChange={(e) => updateScrub({ hour: Number(e.target.value) })}
               aria-label="Hour of day"
             />
-            <output className="env-scrubber__value">{formatHour(scrub.hour)}</output>
+            <output htmlFor="env-scrubber-hour" className="env-scrubber__value">{formatHour(scrub.hour)}</output>
           </div>
         </label>
 

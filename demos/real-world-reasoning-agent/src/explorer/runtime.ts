@@ -12,6 +12,16 @@ import { explorerCapabilityProfile } from './capabilities';
 import { classifyExplorerIntent } from './intent';
 
 const WALK_WARNING = 'Walking routes are in beta and may sometimes lack clear sidewalks or pedestrian paths.';
+const DRIVE_WARNING = 'Driving times are estimates and may change with live traffic.';
+const QUIETNESS_LIMITATION = 'Search relevance is not a measured quietness score.';
+const QUIETNESS_TERMS = /\b(?:quiet|quietness|silent|calm|peaceful|noise|noisy)\b/iu;
+
+function routeModeLimitations(travelMode: ExplorerTravelMode, query: string): string[] {
+  return [
+    travelMode === 'WALK' ? WALK_WARNING : DRIVE_WARNING,
+    ...(QUIETNESS_TERMS.test(query) ? [QUIETNESS_LIMITATION] : []),
+  ];
+}
 
 type Emit = (update: ExplorerUpdate) => void | Promise<void>;
 
@@ -225,7 +235,7 @@ export async function runExplorer(
       stage: 'partial',
       narrative: `No candidate has a verified ${view.travelMode.toLowerCase()} route within ${view.maxTravelMinutes} minutes.`,
       candidates,
-      limitations: [...routeLimitations, ...(view.travelMode === 'WALK' ? [WALK_WARNING] : [])],
+      limitations: [...routeLimitations, ...routeModeLimitations(view.travelMode, view.query)],
     }, [{ type: 'map.replace-route', scope: 'universal-explorer', route: null }], emit);
     return { view, places };
   }
@@ -239,8 +249,7 @@ export async function runExplorer(
       winnerId: winner.id,
       limitations: [
         ...routeLimitations,
-        ...(view.travelMode === 'WALK' ? [WALK_WARNING] : []),
-        'Search relevance is not a measured quietness score.',
+        ...routeModeLimitations(view.travelMode, view.query),
       ],
     }, await rankedWinnerEffects(input, candidates, winner, dependencies), emit);
     return { view, places };
@@ -252,7 +261,7 @@ export async function runExplorer(
     narrative: `${winner.label} is the first relevant candidate inside the hard travel limit (${durationLabel(winner.route!.durationSeconds)}). Checking current weather.`,
     candidates,
     winnerId: winner.id,
-    limitations: view.travelMode === 'WALK' ? [WALK_WARNING] : [],
+    limitations: routeModeLimitations(view.travelMode, view.query),
   }, await rankedWinnerEffects(input, candidates, winner, dependencies), emit);
 
   const weather = await dependencies.grounding.lookupWeather({
@@ -276,9 +285,8 @@ export async function runExplorer(
     ...(weather.status === 'success' ? { weather: weather.value } : {}),
     limitations: [
       ...routeLimitations,
-      ...(view.travelMode === 'WALK' ? [WALK_WARNING] : []),
+      ...routeModeLimitations(view.travelMode, view.query),
       ...(weatherMissing ? ['Current weather could not be verified.'] : []),
-      'Search relevance is not a measured quietness score.',
     ],
   }, [], emit);
   return { view, places };
@@ -339,10 +347,7 @@ export async function rerunExplorerRoutes(
       : `No saved candidate has a verified ${travelMode.toLowerCase()} trip inside the ${view.maxTravelMinutes}-minute limit.`,
     candidates,
     winnerId: winner?.id,
-    limitations: [
-      ...(travelMode === 'WALK' ? [WALK_WARNING] : []),
-      'Search relevance is not a measured quietness score.',
-    ],
+    limitations: routeModeLimitations(travelMode, view.query),
   }, [...markerEffects, ...routeEffects], emit);
   if (!winner || !view.currentWeatherRequested) return { view, places: prior.places };
 
@@ -369,9 +374,8 @@ export async function rerunExplorerRoutes(
       : `${winner.label} now has the shortest verified ${travelMode.toLowerCase()} trip inside the ${view.maxTravelMinutes}-minute limit.`,
     ...(weather.status === 'success' ? { weather: weather.value } : {}),
     limitations: [
-      ...(travelMode === 'WALK' ? [WALK_WARNING] : []),
+      ...routeModeLimitations(travelMode, view.query),
       ...(weatherMissing ? ['Current weather could not be verified.'] : []),
-      'Search relevance is not a measured quietness score.',
     ],
   }, [], emit);
   return { view, places: prior.places };

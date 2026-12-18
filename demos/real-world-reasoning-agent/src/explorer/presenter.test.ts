@@ -5,7 +5,7 @@ import { createExplorerFixture } from './fixtures';
 import type { ExplorerView } from './contracts';
 
 describe('explorer presenter', () => {
-  it('creates one compact evidence surface and never links Sample fixtures', async () => {
+  it('places the recommendation first, flattens candidate cards, and never links Sample fixtures', async () => {
     const views: ExplorerView[] = [];
     await runExplorer({ query: 'quiet work cafe; do I need a jacket?', origin: { lat: 1, lng: 2 } }, { grounding: createExplorerFixture() }, ({ view }) => { views.push(view); });
     const first = buildExplorerSurface(views[0], true);
@@ -17,9 +17,22 @@ describe('explorer presenter', () => {
     const root = components.find((component) => component.id === 'root')!;
     const children = root.children as string[];
     expect(children).toContain('sample-disclosure');
-    expect(children).toContain('candidate-0-card');
-    // Each candidate card must include a PlaceCard node
-    expect(components.filter((component) => component.component === 'PlaceCard')).toHaveLength(3);
+    expect(children).toContain('explorer-recommendation');
+    expect(children).toContain('candidate-0-column');
+    // Inverted hierarchy: concise recommendation comes BEFORE candidate places.
+    expect(children.indexOf('explorer-recommendation')).toBeLessThan(children.indexOf('candidate-0-column'));
+    // Flattened: no card-in-card wrapper around candidate PlaceCard columns.
+    expect(components.some((component) => component.id === 'candidate-0-card')).toBe(false);
+    // No eval jargon heading or raw WALK · N min limit caption.
+    expect(components.some((component) => component.id === 'explorer-title')).toBe(false);
+    expect(components.some((component) => component.id === 'constraint-label')).toBe(false);
+    // Each candidate column includes a PlaceCard with its place title.
+    const placeCards = components.filter((component) => component.component === 'PlaceCard');
+    expect(placeCards).toHaveLength(3);
+    expect(placeCards[0]).toMatchObject({ title: 'Sample café A' });
+    // Clean travel tag ("9 min walk", not "WALK · 15 min limit").
+    const firstClaim = components.find((component) => component.id === 'candidate-0-claim');
+    expect(firstClaim?.text).toMatch(/9 min walk/i);
     expect(components.filter((component) => component.component === 'GroundingAttribution')).toHaveLength(0);
     expect(JSON.stringify(components)).not.toMatch(/github|https?:\/\//i);
     expect(components.some((component) => component.id === 'weather-inference')).toBe(true);
@@ -34,7 +47,7 @@ describe('explorer presenter', () => {
     expect(components.filter((component) => component.component === 'Button')).toHaveLength(0);
   });
 
-  it('keeps live place and weather attribution inside the supporting evidence cards', async () => {
+  it('keeps live place and weather attribution inside the supporting candidate columns', async () => {
     const views: ExplorerView[] = [];
     await runExplorer({ query: 'quiet work cafe; check the weather', origin: { lat: 1, lng: 2 }, dataMode: 'live' }, { grounding: createExplorerFixture() }, ({ view }) => { views.push(view); });
     const final = buildExplorerSurface(views.at(-1)!, true);

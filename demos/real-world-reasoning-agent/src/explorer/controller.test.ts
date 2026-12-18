@@ -2,21 +2,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAtlas } from '@/state/store';
 import { useGenui } from '@/genui/store';
 import { changeExplorerTravelMode, startExplorerJourney } from './controller';
+import { clearExplorerContext, explorerPromptContext } from './context';
 
-const { generateExplorerAnswer, suggestFollowups } = vi.hoisted(() => ({
+const { generateExplorerAnswer } = vi.hoisted(() => ({
   generateExplorerAnswer: vi.fn(async () => 'Atlas recommends **Sample café A** for this demo.'),
-  suggestFollowups: vi.fn(async () => ['Suggested followup 1', 'Suggested followup 2']),
 }));
 vi.mock('./answer', async (importOriginal) => ({
   ...await importOriginal<typeof import('./answer')>(),
   generateExplorerAnswer,
 }));
-vi.mock('@/ai/followups', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/ai/followups')>(),
-  suggestFollowups,
-}));
 
 function reset(): void {
+  clearExplorerContext();
   useGenui.getState().reset();
   useAtlas.setState({
     activeScenario: 'concierge',
@@ -35,7 +32,7 @@ function reset(): void {
 describe('explorer controller', () => {
   beforeEach(reset);
 
-  it('owns one updating evidence surface and presents a distinct Atlas answer', async () => {
+  it('owns one updating surface with top recommendation, Explorer-native followups, and follow-up context', async () => {
     startExplorerJourney({
       goal: 'Find a quiet-work café I can walk to in 15 minutes and check the weather.',
       cityId: 'sf',
@@ -43,19 +40,29 @@ describe('explorer controller', () => {
     });
     await vi.waitFor(() => {
       expect(useAtlas.getState().routes).toHaveLength(1);
+      expect(useAtlas.getState().running).toBe(false);
     });
-    await vi.waitFor(() => expect(useAtlas.getState().transcript[2]?.text).toMatch(/Sample preview.*Sample café A/i));
     const state = useAtlas.getState();
-    // The explorer is the default runtime, not a journey: it owns its own genui
-    // scope and must not repoint the recipe selector at Scout.
+    const surface = useGenui.getState().surfaces['universal-explorer'];
     expect(state.activeScenario).toBe('concierge');
-    expect(useGenui.getState().surfaces['universal-explorer'].scenario).toBe('explorer');
+    expect(surface.scenario).toBe('explorer');
     expect(state.resumable).toBeNull();
-    expect(state.followups).toEqual(['Suggested followup 1', 'Suggested followup 2']);
-    expect(state.transcript.map((message) => message.role)).toEqual(['user', 'surface', 'model']);
-    expect(state.transcript[2]).toMatchObject({ streaming: false });
-    expect(state.transcript[2]?.text).toMatch(/fictional demo data/i);
-    expect(state.running).toBe(false);
+    // Recommendation is rendered first inside the surface, with no duplicate trailing model bubble.
+    expect(state.transcript.map((message) => message.role)).toEqual(['user', 'surface']);
+    const rec = surface.components['explorer-recommendation'];
+    expect(rec?.text).toMatch(/Sample preview.*Sample café A/i);
+    expect(rec?.text).toMatch(/fictional demo data/i);
+    const rootChildren = surface.components.root.children as string[];
+    expect(rootChildren.indexOf('explorer-recommendation')).toBeLessThan(rootChildren.indexOf('candidate-0-column'));
+    // Follow-ups are Explorer-native (naming the candidates), never unrelated Concierge defaults.
+    expect(state.followups.length).toBeGreaterThanOrEqual(2);
+    expect(state.followups.some((f) => f.includes('Sample café A'))).toBe(true);
+    expect(state.followups.join(' ')).not.toMatch(/postcard|itinerary/i);
+    // Explorer context is saved for follow-up CopilotEngine turns.
+    const ctx = explorerPromptContext();
+    expect(ctx).toContain('Active explorer shortlist');
+    expect(ctx).toContain('Sample café A');
+    expect(ctx).toContain('WALK within 15 minutes');
     expect(Object.keys(useGenui.getState().surfaces)).toEqual(['universal-explorer']);
     expect(state.markers).toHaveLength(3);
   });
@@ -63,16 +70,20 @@ describe('explorer controller', () => {
   it('keeps the surface identity and coherently replaces the winner route for a counterfactual', async () => {
     startExplorerJourney({ goal: 'Find a quiet-work café within 15 minutes.', cityId: 'sf', mode: 'demo' });
     await vi.waitFor(() => expect(useAtlas.getState().routes).toHaveLength(1));
+    await vi.waitFor(() => expect(useAtlas.getState().running).toBe(false));
     const surface = useGenui.getState().surfaces['universal-explorer'];
     const initialRevision = surface.rev;
     changeExplorerTravelMode('DRIVE');
     await vi.waitFor(() => {
       expect(useGenui.getState().surfaces['universal-explorer'].rev).toBeGreaterThan(initialRevision);
       expect(useAtlas.getState().markers[0]?.placeId).toBe('synthetic-candidate-b');
+      expect(useAtlas.getState().running).toBe(false);
     });
     expect(Object.keys(useGenui.getState().surfaces)).toEqual(['universal-explorer']);
     expect(useAtlas.getState().routes).toHaveLength(1);
     expect(useAtlas.getState().routes[0]?.path.at(-1)).toEqual({ lat: 37.792, lng: -122.401 });
+    expect(explorerPromptContext()).toContain('DRIVE within 15 minutes');
+    expect(explorerPromptContext()).toContain('Top recommendation: Sample café B');
     expect(generateExplorerAnswer).not.toHaveBeenCalled();
   });
 });

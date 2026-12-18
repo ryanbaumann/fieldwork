@@ -127,10 +127,12 @@ export const COMPONENT_PROP_SPEC: Record<string, Record<string, PropSpec>> = {
   PlaceCard: {
     placeId: { type: 'string', required: true },
     orientation: { type: 'string' },
+    title: { type: 'string' },
   },
   PlaceDetailsCompact: {
     placeId: { type: 'string', required: true },
     orientation: { type: 'string' },
+    title: { type: 'string' },
   },
   MapPreview: {
     lat: { type: 'number', required: true },

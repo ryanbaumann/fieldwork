@@ -25,7 +25,7 @@ export function analyzeVoiceMetrics(text) {
       wordCount: 0,
       sentenceCount: 0,
       avgSentenceLength: 0,
-      sentenceLengthStdev: 0,
+      sentenceLengthStdev: null,
       emDashCount: 0,
       buzzwords: [],
       contractionsCount: 0,
@@ -37,21 +37,33 @@ export function analyzeVoiceMetrics(text) {
   const words = text.trim().split(/\s+/).filter(Boolean);
   const wordCount = words.length;
 
-  // Split into sentences
-  const rawSentences = text
-    .split(/(?<=[.!?])\s+/)
-    .map(s => s.trim())
-    .filter(s => s.length > 0 && !s.startsWith("#") && !s.startsWith("```"));
+  // Strip markdown headings/fences and leading list numbers ("1. ", "- ") so numbered lists
+  // do not split into bogus 1-word sentences right after the item number.
+  const normalizedForSentences = text
+    .split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(line => line.length > 0 && !line.startsWith("#") && !line.startsWith("```"))
+    .map(line => line.replace(/^\d+\.\s+|^[-*•]\s+/, ""))
+    .join("\n")
+    .replace(/([.!?]\s+)\d+\.\s+/g, "$1");
 
-  const sentenceLengths = rawSentences.map(s => s.split(/\s+/).filter(Boolean).length).filter(l => l > 0);
+  const rawSentences = normalizedForSentences
+    .split(/\n+|(?<=[.!?])\s+/)
+    .map(s => s.trim())
+    .filter(s => /[a-zA-Z0-9]/.test(s));
+
+  const sentenceLengths = rawSentences
+    .map(s => s.split(/\s+/).filter(Boolean).length)
+    .filter(len => len > 0);
   const sentenceCount = sentenceLengths.length;
 
   let avgSentenceLength = 0;
-  let sentenceLengthStdev = 0;
+  let sentenceLengthStdev = null;
 
   if (sentenceCount > 0) {
-    avgSentenceLength = Math.round((wordCount / sentenceCount) * 10) / 10;
-    if (sentenceCount > 1) {
+    const totalSentenceWords = sentenceLengths.reduce((sum, len) => sum + len, 0);
+    avgSentenceLength = Math.round((totalSentenceWords / sentenceCount) * 10) / 10;
+    if (sentenceCount >= 2) {
       const variance = sentenceLengths.reduce((acc, len) => acc + Math.pow(len - avgSentenceLength, 2), 0) / sentenceCount;
       sentenceLengthStdev = Math.round(Math.sqrt(variance) * 10) / 10;
     }

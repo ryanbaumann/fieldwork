@@ -11,20 +11,64 @@ import { buildExplorerSurface } from './presenter';
 import { buildExplorerFallbackAnswer, generateExplorerAnswer } from './answer';
 import { classifyExplorerIntent, parseTravelMinutes } from './intent';
 import { rerunExplorerRoutes, runExplorer } from './runtime';
-import { suggestFollowups } from '@/ai/followups';
-import type { ExplorerDependencies, ExplorerRun, ExplorerRunInput, ExplorerTravelMode, ExplorerUpdate } from './contracts';
+import { clearExplorerContext, setExplorerContext } from './context';
+import type {
+  ExplorerDependencies,
+  ExplorerRun,
+  ExplorerRunInput,
+  ExplorerTravelMode,
+  ExplorerUpdate,
+  ExplorerView,
+} from './contracts';
 
 let generation = 0;
 let activeAbort: AbortController | undefined;
 let activeRun: ExplorerRun | undefined;
 let activeInput: ExplorerRunInput | undefined;
 let activeDependencies: ExplorerDependencies | undefined;
-let activeAnswerId: string | undefined;
 
 const ANSWER_TIMEOUT_MS = 12_000;
 
-/** GenUI scope owned by the explorer runtime (previously borrowed from Scout). */
+/** GenUI scope owned by the explorer runtime. */
 const EXPLORER_SCOPE = 'explorer';
+
+function clampChip(text: string, max = 64): string {
+  const clean = text.trim().replace(/\s+/g, ' ');
+  return clean.length > max ? `${clean.slice(0, max - 1).trimEnd()}…` : clean;
+}
+
+/**
+ * Explorer-native follow-up suggestions grounded directly in the shortlist and
+ * constraints, avoiding unrelated Concierge defaults (such as postcard/itinerary).
+ */
+export function buildExplorerFollowups(view: ExplorerView): string[] {
+  if (view.stage === 'empty' || view.stage === 'needs-clarification' || view.stage === 'failed' || view.stage === 'cancelled') {
+    return [];
+  }
+  const winner = view.candidates.find((candidate) => candidate.id === view.winnerId);
+  const runnerUp = view.candidates.find((candidate) => candidate.id !== view.winnerId && candidate.eligible)
+    ?? view.candidates.find((candidate) => candidate.id !== view.winnerId);
+  const suggestions: string[] = [];
+
+  if (winner) {
+    suggestions.push(clampChip(`Tell me more about ${winner.label}`));
+    if (runnerUp) {
+      suggestions.push(clampChip(`Compare ${winner.label} and ${runnerUp.label}`));
+    }
+    if (!view.currentWeatherRequested) {
+      suggestions.push(clampChip(`Check the weather near ${winner.label}`));
+    } else {
+      suggestions.push('Show more nearby options');
+    }
+  } else if (view.candidates.length > 0) {
+    const expanded = Math.min(30, view.maxTravelMinutes + 10);
+    const mode = view.travelMode === 'DRIVE' ? 'drive' : 'walk';
+    suggestions.push(clampChip(`Expand the ${mode} limit to ${expanded} minutes`));
+    suggestions.push(clampChip(`Tell me about ${view.candidates[0].label}`));
+  }
+
+  return suggestions.slice(0, 3);
+}
 
 async function boundedExplorerAnswer(view: ExplorerRun['view'], signal: AbortSignal): Promise<string> {
   const controller = new AbortController();
@@ -72,6 +116,42 @@ function present(runGeneration: number, update: ExplorerUpdate): void {
   applyAtlasEffects(update.effects);
 }
 
+async function finalizeExplorerRun(
+  runGeneration: number,
+  run: ExplorerRun,
+  signal: AbortSignal,
+): Promise<void> {
+  if (runGeneration !== generation || signal.aborted) return;
+  const fallback = buildExplorerFallbackAnswer(run.view);
+  const viewWithFallback: ExplorerView = {
+    ...run.view,
+    revision: run.view.revision + 1,
+    recommendation: fallback,
+  };
+  const nextRun: ExplorerRun = { ...run, view: viewWithFallback };
+  activeRun = nextRun;
+  setExplorerContext(nextRun, fallback);
+  present(runGeneration, { view: viewWithFallback, effects: [] });
+
+  const followups = buildExplorerFollowups(viewWithFallback);
+  atlas().setFollowups(followups);
+
+  if (run.view.dataMode !== 'sample' && run.view.winnerId) {
+    const refined = await boundedExplorerAnswer(viewWithFallback, signal);
+    if (refined && refined !== fallback && runGeneration === generation && !signal.aborted) {
+      const refinedView: ExplorerView = {
+        ...viewWithFallback,
+        revision: viewWithFallback.revision + 1,
+        recommendation: refined,
+      };
+      const refinedRun: ExplorerRun = { ...nextRun, view: refinedView };
+      activeRun = refinedRun;
+      setExplorerContext(refinedRun, refined);
+      present(runGeneration, { view: refinedView, effects: [] });
+    }
+  }
+}
+
 export function startExplorerJourney(input: {
   goal: string;
   cityId: string;
@@ -102,6 +182,7 @@ export function startExplorerJourney(input: {
   activeInput = runInput;
   activeDependencies = dependencies;
   activeRun = undefined;
+  clearExplorerContext();
 
   const state = atlas();
   state.dismissLanding();
@@ -111,27 +192,11 @@ export function startExplorerJourney(input: {
   state.setResumable(null);
   state.setFollowups([]);
   state.addMsg({ id: uid('user'), role: 'user', text: input.goal, ts: Date.now() });
-  activeAnswerId = undefined;
   state.setRunning(true);
 
   void runExplorer(runInput, dependencies, (update) => present(runGeneration, update))
     .then(async (run) => {
-      if (runGeneration !== generation || activeAbort?.signal.aborted) return;
-      activeRun = run;
-      activeAnswerId = uid('answer');
-      state.addMsg({ id: activeAnswerId, role: 'model', text: buildExplorerFallbackAnswer(run.view), streaming: false, ts: Date.now() });
-      const [answer, followups] = await Promise.all([
-        run.view.dataMode !== 'sample' && run.view.winnerId
-          ? boundedExplorerAnswer(run.view, signal)
-          : Promise.resolve(null),
-        suggestFollowups(atlas().activeScenario, signal),
-      ]);
-      if (answer && runGeneration === generation && !activeAbort?.signal.aborted && activeAnswerId) {
-        state.updateMsg(activeAnswerId, { text: answer, streaming: false });
-      }
-      if (runGeneration === generation && !activeAbort?.signal.aborted && followups.length) {
-        state.setFollowups(followups);
-      }
+      await finalizeExplorerRun(runGeneration, run, signal);
     })
     .catch((err: unknown) => {
       if (runGeneration !== generation || activeAbort?.signal.aborted) return;
@@ -153,26 +218,11 @@ export function changeExplorerTravelMode(travelMode: ExplorerTravelMode): void {
   activeInput = { ...activeInput, travelMode, signal };
   const prior = activeRun;
   const state = atlas();
-  if (activeAnswerId) state.updateMsg(activeAnswerId, { text: '', streaming: true });
+  state.setFollowups([]);
   state.setRunning(true);
   void rerunExplorerRoutes(prior, activeInput, travelMode, activeDependencies, (update) => present(runGeneration, update))
     .then(async (run) => {
-      if (runGeneration !== generation || activeAbort?.signal.aborted) return;
-      activeRun = run;
-      if (!activeAnswerId) return;
-      state.updateMsg(activeAnswerId, { text: buildExplorerFallbackAnswer(run.view), streaming: false });
-      const [answer, followups] = await Promise.all([
-        run.view.dataMode !== 'sample' && run.view.winnerId
-          ? boundedExplorerAnswer(run.view, signal)
-          : Promise.resolve(null),
-        suggestFollowups(atlas().activeScenario, signal),
-      ]);
-      if (answer && runGeneration === generation && !activeAbort?.signal.aborted && activeAnswerId) {
-        state.updateMsg(activeAnswerId, { text: answer, streaming: false });
-      }
-      if (runGeneration === generation && !activeAbort?.signal.aborted && followups.length) {
-        state.setFollowups(followups);
-      }
+      await finalizeExplorerRun(runGeneration, run, signal);
     })
     .catch((err: unknown) => {
       if (runGeneration !== generation || activeAbort?.signal.aborted) return;
@@ -192,6 +242,6 @@ export function cancelExplorerJourney(): void {
   activeRun = undefined;
   activeInput = undefined;
   activeDependencies = undefined;
-  activeAnswerId = undefined;
+  clearExplorerContext();
   atlas().setRunning(false);
 }

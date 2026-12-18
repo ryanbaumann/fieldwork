@@ -2,11 +2,11 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Meet in the middle: a Google Maps Platform demo</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Meet in the Middle: a Google Maps Platform demo</title>
     <meta name="description" content="Find real places both people can reach within the same drive, bike, or walk time using Google Maps Platform Isochrones and Places." />
     <link rel="canonical" href="https://ryanbaumann.dev/isochrones/" />
-    <meta property="og:title" content="Meet in the middle" />
+    <meta property="og:title" content="Meet in the Middle" />
     <meta property="og:description" content="Find real places both people can reach within the same travel time." />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://ryanbaumann.dev/isochrones/" />
@@ -16,7 +16,7 @@
     <meta property="og:image:height" content="627" />
     <meta property="og:image:type" content="image/jpeg" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Meet in the middle" />
+    <meta name="twitter:title" content="Meet in the Middle" />
     <meta name="twitter:description" content="Find real places both people can reach within the same travel time." />
     <meta name="twitter:image" content="https://ryanbaumann.dev/social/isochrones.jpg" />
     <meta name="twitter:image:alt" content="Isochrones demo showing layered travel-time reachability bands on a map" />
@@ -24,97 +24,118 @@
   </head>
   <body>
     <div id="app">
-      <aside class="panel" aria-label="Meet-in-the-middle controls" data-collapsed="false">
+      <aside class="panel" aria-label="Meet in the Middle controls" data-sheet="compact">
         <div class="mobile-sheet-bar">
-          <span class="sheet-grabber" aria-hidden="true"></span>
-          <strong>Meet in the middle</strong>
-          <button id="panel-toggle" class="panel-toggle" type="button" aria-expanded="true" aria-label="Hide meeting controls">Hide</button>
+          <button id="panel-toggle" class="mobile-sheet-trigger" type="button" aria-controls="panel-content" aria-expanded="true" aria-label="Collapse controls to map">
+            <span class="sheet-grabber" aria-hidden="true"></span>
+            <span id="sheet-summary" class="sheet-summary">Meet in the Middle</span>
+            <span id="sheet-action" class="sheet-action">Hide</span>
+          </button>
         </div>
 
-        <div class="panel-content">
+        <div id="panel-content" class="panel-content">
           <header class="panel-header">
-            <a class="home-link" href="/" aria-label="Back to Fieldwork">&larr; Fieldwork</a>
-            <p class="eyebrow">Google Maps Platform demo</p>
-            <h1>Meet in the middle</h1>
-            <p class="lede">Set two starting points. Find coffee, food, drinks, or parks both people can reach in the same amount of time.</p>
+            <a class="home-link home-link-desktop" href="/">&larr; Fieldwork</a>
+            <h1>Meet in the Middle</h1>
           </header>
 
-          <section class="card setup-card">
-            <div class="origin-control is-active" data-origin-control="a">
-              <div class="origin-heading">
-                <button class="origin-choice" type="button" data-origin-choice="a" aria-pressed="true"><span class="origin-dot origin-a"></span>Your start</button>
-                <button id="locate-button" class="text-button" type="button">Use my location</button>
+          <section class="card setup-card" aria-label="Trip setup">
+            <div class="starter-pairs" role="group" aria-label="Starter pairs">
+              <button class="starter-chip" type="button" data-preset="mission-oakland" aria-pressed="false">Mission &harr; Oakland</button>
+              <button class="starter-chip" type="button" data-preset="soma-marina" aria-pressed="false">SoMa &harr; Marina</button>
+            </div>
+
+            <div class="origin-group">
+              <div class="origin-control is-active" data-origin-control="a">
+                <div class="origin-heading">
+                  <span class="origin-title"><span class="origin-dot origin-a" aria-hidden="true"></span>Person A</span>
+                  <div class="origin-actions">
+                    <button id="locate-button" class="icon-button" type="button" aria-label="Use my location for Person A" title="Use my location">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="3"></circle>
+                        <path d="M12 2v4m0 12v4M2 12h4m12 0h4"></path>
+                      </svg>
+                    </button>
+                    <button class="chip-action" type="button" data-pin-origin="a" aria-pressed="false">Drop pin</button>
+                    <button id="clear-origin-a" class="chip-action" type="button" data-clear-origin="a" aria-label="Clear Person A" hidden>Clear</button>
+                  </div>
+                </div>
+                <div id="search-slot-a" class="search-slot"></div>
+                <p id="origin-label-a" class="origin-label" hidden></p>
               </div>
-              <div id="search-slot-a"></div>
-              <p id="origin-label-a" class="origin-label">Search, use your location, or tap the map.</p>
-            </div>
 
-            <div class="origin-control" data-origin-control="b">
-              <div class="origin-heading">
-                <button class="origin-choice" type="button" data-origin-choice="b" aria-pressed="false"><span class="origin-dot origin-b"></span>Their start</button>
+              <div class="origin-control" data-origin-control="b">
+                <div class="origin-heading">
+                  <span class="origin-title"><span class="origin-dot origin-b" aria-hidden="true"></span>Person B</span>
+                  <div class="origin-actions">
+                    <button class="chip-action" type="button" data-pin-origin="b" aria-pressed="false">Drop pin</button>
+                    <button id="clear-origin-b" class="chip-action" type="button" data-clear-origin="b" aria-label="Clear Person B" hidden>Clear</button>
+                  </div>
+                </div>
+                <div id="search-slot-b" class="search-slot"></div>
+                <p id="origin-label-b" class="origin-label" hidden></p>
               </div>
-              <div id="search-slot-b"></div>
-              <p id="origin-label-b" class="origin-label">Search or select this person, then tap the map.</p>
             </div>
 
-            <div class="control-grid">
-              <label>Meet for
-                <select id="place-type-select">
-                  <option value="coffee">Coffee</option>
-                  <option value="food">Food</option>
-                  <option value="drinks">Drinks</option>
-                  <option value="outdoors">Outdoors</option>
-                </select>
-              </label>
-              <label>Travel by
-                <select id="mode-select">
-                  <option value="DRIVE">Driving</option>
-                  <option value="BICYCLE">Biking</option>
-                  <option value="WALK">Walking</option>
-                </select>
-              </label>
+            <div class="control-block">
+              <span id="meet-for-label" class="control-label">Meet for</span>
+              <div class="segmented-group segmented-4" role="group" aria-labelledby="meet-for-label">
+                <button class="segment-btn" type="button" data-place-type="coffee" aria-pressed="true">Coffee</button>
+                <button class="segment-btn" type="button" data-place-type="food" aria-pressed="false">Food</button>
+                <button class="segment-btn" type="button" data-place-type="drinks" aria-pressed="false">Drinks</button>
+                <button class="segment-btn" type="button" data-place-type="outdoors" aria-pressed="false">Parks</button>
+              </div>
             </div>
 
-            <label class="duration-control" for="duration-input">Each person can travel <strong><output id="duration-label" for="duration-input">30 minutes</output></strong>
-              <input id="duration-input" type="range" min="10" max="60" step="5" value="30" />
-            </label>
+            <div class="control-block">
+              <span id="travel-by-label" class="control-label">Travel by</span>
+              <div class="segmented-group segmented-3" role="group" aria-labelledby="travel-by-label">
+                <button class="segment-btn" type="button" data-travel-mode="DRIVE" aria-pressed="true">Drive</button>
+                <button class="segment-btn" type="button" data-travel-mode="BICYCLE" aria-pressed="false">Bike</button>
+                <button class="segment-btn" type="button" data-travel-mode="WALK" aria-pressed="false">Walk</button>
+              </div>
+            </div>
 
-            <details class="advanced">
-              <summary>Trip settings</summary>
-              <label>Traffic
-                <select id="routing-select">
-                  <option value="TRAFFIC_UNAWARE">Typical conditions</option>
-                  <option value="TRAFFIC_AWARE">Live traffic</option>
-                </select>
-              </label>
-            </details>
+            <div class="duration-row">
+              <div class="duration-control">
+                <div class="duration-header">
+                  <label class="duration-label-text" for="duration-input">Travel time: <strong><output id="duration-label" for="duration-input">30 min</output></strong></label>
+                  <button id="traffic-toggle" class="traffic-chip" type="button" aria-pressed="false">Live traffic</button>
+                </div>
+                <input id="duration-input" type="range" min="10" max="60" step="5" value="30" />
+              </div>
+            </div>
 
-            <button id="find-button" class="primary-button" type="button" disabled>Find places we can both reach</button>
-            <p id="status" role="status" aria-live="polite">Add both starting points to begin.</p>
+            <button id="find-button" class="primary-button" type="button" disabled>Find spots</button>
+            <p id="status" role="status" aria-live="polite">Pick a pair or add two starting points.</p>
           </section>
 
-          <section class="card results-card" aria-label="Meeting place results">
+          <section id="results-card" class="card results-card" aria-label="Shared spots" hidden>
             <div class="results-heading">
-              <h2>Shared places</h2>
+              <h2>Shared spots</h2>
               <span id="result-count" class="result-count"></span>
             </div>
-            <div id="results" class="results"><p class="empty">Real places inside both travel areas will appear here.</p></div>
+            <div id="results" class="results"></div>
             <p class="google-attribution">Google Maps</p>
           </section>
 
-          <nav class="portfolio-links" aria-label="Explore Fieldwork">
-            <a href="/work/">How it was built</a>
-            <a href="/contact/?intent=platform">Build with Ryan</a>
-            <a href="https://github.com/ryanbaumann/fieldwork/tree/main/demos/isochrones" target="_blank" rel="noopener noreferrer">View source</a>
-          </nav>
-
-          <footer class="credits">
-            Travel areas from the <a href="https://developers.google.com/maps/documentation/isochrones?utm_campaign=gmp_git_agentskills_v1" target="_blank" rel="noopener noreferrer">Isochrones API</a>. Destinations from Places.
+          <footer class="panel-footer">
+            <nav class="portfolio-links" aria-label="Explore Fieldwork">
+              <a href="/work/">Work</a>
+              <span aria-hidden="true">&middot;</span>
+              <a href="/contact/?intent=platform">Contact</a>
+              <span aria-hidden="true">&middot;</span>
+              <a href="https://github.com/ryanbaumann/fieldwork/tree/main/demos/isochrones" target="_blank" rel="noopener noreferrer">Source</a>
+            </nav>
+            <p class="credits">
+              <a href="https://developers.google.com/maps/documentation/isochrones?utm_campaign=gmp_git_agentskills_v1" target="_blank" rel="noopener noreferrer">Isochrones API</a> &amp; Places
+            </p>
           </footer>
         </div>
       </aside>
 
       <main class="map-shell">
+        <a class="home-link home-link-mobile" href="/">&larr; Fieldwork</a>
         <div id="map" aria-label="Interactive isochrone map"></div>
       </main>
     </div>

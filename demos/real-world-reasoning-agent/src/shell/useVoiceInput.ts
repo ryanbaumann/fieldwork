@@ -68,7 +68,7 @@ export function useVoiceInput(onTranscript: (text: string, meta: TranscriptMeta)
     } catch {
       recRef.current = null;
       if (mountedRef.current) setState('idle');
-      atlas().pushToast('warn', 'Microphone unavailable — check your browser permissions.');
+      atlas().pushToast('warn', 'Microphone unavailable. Check your browser permissions.');
     } finally {
       startingRef.current = false;
     }
@@ -87,9 +87,9 @@ export function useVoiceInput(onTranscript: (text: string, meta: TranscriptMeta)
     try {
       const text = await transcribe(await rec.stop());
       if (text) cbRef.current(text, { autoSubmit });
-      else atlas().pushToast('info', "Didn't catch that — try speaking again.");
+      else atlas().pushToast('info', "Didn't catch that. Try speaking again.");
     } catch {
-      atlas().pushToast('bad', 'Voice transcription failed — please try again.');
+      atlas().pushToast('bad', 'Voice transcription failed. Please try again.');
     } finally {
       setState('idle');
     }

@@ -22,7 +22,7 @@ export function buildWalkthroughVideoSurface(input: { label: string; videoRef: s
 
   const components: ComponentNode[] = [
     { id: 'root', component: 'Column', children: ['wt-hdr', 'wt-cap', 'wt-video'] },
-    { id: 'wt-hdr', component: 'Text', variant: 'h3', text: `Walkthrough — ${input.label}` },
+    { id: 'wt-hdr', component: 'Text', variant: 'h3', text: `Walkthrough: ${input.label}` },
     {
       id: 'wt-cap',
       component: 'Text',

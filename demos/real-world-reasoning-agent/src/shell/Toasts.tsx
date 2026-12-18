@@ -10,34 +10,20 @@ const COLOR = {
 export function Toasts() {
   const toasts = useAtlas((s) => s.toasts);
   const dismiss = useAtlas((s) => s.dismissToast);
+  if (!toasts.length) return null;
+
   return (
-    <div
-      style={{
-        position: 'absolute',
-        bottom: 20,
-        right: 20,
-        zIndex: 60,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 8,
-      }}
-    >
+    <div className="atlas-toasts" role="status" aria-live="polite">
       {toasts.map((t) => (
         <button
           key={t.id}
+          type="button"
           onClick={() => dismiss(t.id)}
-          className="glass"
-          style={{
-            borderRadius: 12,
-            padding: '10px 14px',
-            fontSize: 13,
-            textAlign: 'left',
-            borderLeft: `3px solid ${COLOR[t.kind]}`,
-            maxWidth: 320,
-            animation: 'atlas-fade-up 200ms var(--ease)',
-          }}
+          className="atlas-toast"
+          aria-label={`Dismiss notification: ${t.text}`}
         >
-          {t.text}
+          <span className="atlas-toast__dot" style={{ background: COLOR[t.kind] }} aria-hidden="true" />
+          <span className="atlas-toast__text">{t.text}</span>
         </button>
       ))}
     </div>

@@ -85,9 +85,15 @@ export function AreaEditor() {
     setDrawing(false);
   };
 
+  const portalTarget = typeof document !== 'undefined'
+    ? (document.querySelector('.atlas-app-shell__map') ?? document.body)
+    : null;
+  if (!portalTarget) return null;
+
   return createPortal(
     <div className="area-editor" role="group" aria-label="Search area editor">
       <button
+        type="button"
         className={`area-editor__btn${drawing ? ' is-active' : ''}`}
         aria-pressed={drawing}
         onClick={() => setDrawing((v) => !v)}
@@ -96,11 +102,11 @@ export function AreaEditor() {
         {drawing ? 'Finish area' : hasArea ? 'Edit area' : 'Draw area'}
       </button>
       {(hasArea || drawing) && (
-        <button className="area-editor__btn area-editor__btn--ghost" onClick={clearArea} aria-label="Clear search area">
+        <button type="button" className="area-editor__btn area-editor__btn--ghost" onClick={clearArea} aria-label="Clear search area">
           <X size={13} aria-hidden="true" /> Clear
         </button>
       )}
     </div>,
-    document.body,
+    portalTarget,
   );
 }

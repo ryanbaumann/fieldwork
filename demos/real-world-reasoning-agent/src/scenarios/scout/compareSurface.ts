@@ -53,8 +53,8 @@ export function buildCompareSurface(payload: ComparePayload): BuiltCompareSurfac
     };
   });
 
-  const headerText = payload.area ? `Site comparison — ${payload.area}` : 'Site comparison';
-  const winnerText = winner ? `🏆 Recommended: ${winner.label} — total score ${winner.total}` : '';
+  const headerText = payload.area ? `Site comparison: ${payload.area}` : 'Site comparison';
+  const winnerText = winner ? `🏆 Recommended: ${winner.label}. Total score ${winner.total}` : '';
 
   const rootChildren = ['cmp-hdr', 'cmp-list'];
   const components: ComponentNode[] = [

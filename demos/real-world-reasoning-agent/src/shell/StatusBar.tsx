@@ -1,121 +1,193 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Box, Code2, KeyRound, Map as MapIcon } from 'lucide-react';
+import {
+  Box,
+  ExternalLink,
+  FileCode2,
+  KeyRound,
+  Map as MapIcon,
+  MoreHorizontal,
+} from 'lucide-react';
 import { useAtlas } from '@/state/store';
 import { getGeminiCredentialSnapshot, subscribeGeminiCredential } from '@/ai/client';
-import { lib } from '@/services/maps';
-import { placeDetails } from '@/services/places';
-import { USAGE_ATTRIBUTION_ID } from '@/lib/config';
-import { SCENARIOS } from '@/scenarios/registry';
 import { HowItsBuilt } from '@/shell/HowItsBuilt';
 
+const SOURCE_URL = 'https://github.com/ryanbaumann/fieldwork/tree/main/demos/real-world-reasoning-agent';
+
 export function StatusBar() {
-  const report = useAtlas((s) => s.cameraReport);
   const health = useAtlas((s) => s.apiHealth);
   const cities = useAtlas((s) => s.cities);
   const cityId = useAtlas((s) => s.cityId);
   const setKeyDialogOpen = useAtlas((s) => s.setKeyDialogOpen);
   const [howOpen, setHowOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuWrapRef = useRef<HTMLDivElement>(null);
+  const menuBtnRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const credential = useSyncExternalStore(
     subscribeGeminiCredential,
     getGeminiCredentialSnapshot,
     getGeminiCredentialSnapshot,
   );
-  const dot = health === 'ok' ? 'var(--good)' : health === 'degraded' ? 'var(--warn)' : 'var(--bad)';
-  const healthLabel = health === 'ok' ? 'live' : health === 'degraded' ? 'degraded' : 'offline';
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const items = () =>
+      Array.from(
+        menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [],
+      );
+
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setMenuOpen(false);
+        menuBtnRef.current?.focus();
+        return;
+      }
+      const list = items();
+      if (!list.length) return;
+      const idx = list.indexOf(document.activeElement as HTMLElement);
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        list[(idx + 1 + list.length) % list.length]?.focus();
+      } else if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        list[(idx - 1 + list.length) % list.length]?.focus();
+      } else if (event.key === 'Home') {
+        event.preventDefault();
+        list[0]?.focus();
+      } else if (event.key === 'End') {
+        event.preventDefault();
+        list[list.length - 1]?.focus();
+      }
+    };
+
+    const onPointerDown = (event: MouseEvent) => {
+      if (!menuWrapRef.current?.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('mousedown', onPointerDown);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('mousedown', onPointerDown);
+    };
+  }, [menuOpen]);
+
+  const showHealth = health !== 'ok';
+  const dot = health === 'degraded' ? 'var(--warn)' : 'var(--bad)';
+  const healthLabel = health === 'degraded' ? 'Degraded' : 'Offline';
   const healthTitle =
-    health === 'ok'
-      ? 'Maps renderer is live'
-      : health === 'degraded'
-        ? 'Degraded: some services slow or failing'
-        : 'Offline: Google Maps failed to load';
+    health === 'degraded'
+      ? 'Some services are slow or rate-limited'
+      : 'Google Maps failed to load';
 
   return (
     <>
-    <div className="glass atlas-statusbar">
-      <span className="atlas-statusbar__brand">ATLAS</span>
-      {report && (
-        <span className="atlas-statusbar__coords atlas-statusbar__hide-sm">
-          {report.lat.toFixed(4)}, {report.lng.toFixed(4)}
-          {report.zoom != null ? ` · z${report.zoom.toFixed(1)}` : ''}
-        </span>
-      )}
-      <span className="atlas-statusbar__health" title={healthTitle}>
-        <span className="atlas-statusbar__dot" style={{ background: dot }} />
-        <span className="atlas-statusbar__hide-xs">{healthLabel}</span>
-      </span>
-      <span className="atlas-statusbar__sep atlas-statusbar__hide-sm">·</span>
-      <MapModeToggle />
-      <span className="atlas-statusbar__sep">·</span>
-      <button
-        type="button"
-        className="atlas-statusbar__link"
-        onClick={() => setHowOpen(true)}
-        title="See the prompt and tools behind this journey"
-        style={{
-          background: 'none',
-          border: 'none',
-          cursor: 'pointer',
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: 5,
-          color: 'inherit',
-          font: 'inherit',
-          padding: 0,
-        }}
-      >
-        <Code2 size={13} aria-hidden="true" />
-        <span className="atlas-statusbar__hide-xs">How it's built</span>
-      </button>
-      <span className="atlas-statusbar__sep">·</span>
-      <button
-        type="button"
-        className="atlas-statusbar__link atlas-statusbar__service"
-        onClick={() => setKeyDialogOpen(true)}
-        title={credential.source === 'byok' ? 'Personal Gemini key connected for this tab' : 'Connect or manage a Gemini key'}
-      >
-        <KeyRound size={13} aria-hidden="true" />
-        <span className="atlas-statusbar__hide-xs">{credential.source === 'byok' ? 'Personal AI' : 'AI key'}</span>
-      </button>
-      <span className="atlas-statusbar__sep">·</span>
-      <a
-        className="atlas-statusbar__link atlas-statusbar__service"
-        href="https://github.com/ryanbaumann/fieldwork/tree/main/demos/real-world-reasoning-agent"
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label="View Atlas source in the Fieldwork repository"
-        title="View source in Fieldwork"
-      >
-        <Code2 size={13} aria-hidden="true" />
-        <span className="atlas-statusbar__hide-xs">Source</span>
-      </a>
-      <span className="atlas-statusbar__sep">·</span>
-      <select
-        className="atlas-statusbar__city"
-        value={cityId}
-        onChange={(e) => useAtlas.getState().setCityId(e.target.value)}
-        aria-label="City"
-      >
-        {cities.map((c) => (
-          <option key={c.id} value={c.id} style={{ background: '#111827' }}>
-            {c.name}
-          </option>
-        ))}
-      </select>
-      <PlaceAutocompleteSearch />
-    </div>
-    <HowItsBuilt open={howOpen} onClose={() => setHowOpen(false)} />
+      <header className="glass atlas-statusbar">
+        <div className="atlas-statusbar__left">
+          <a
+            className="atlas-statusbar__home"
+            href="/"
+            aria-label="Back to Fieldwork"
+          >
+            <span aria-hidden="true">←</span>
+            <span>Fieldwork</span>
+          </a>
+          <span className="atlas-statusbar__brand">Atlas</span>
+          {showHealth && (
+            <span className="atlas-statusbar__health" role="status" title={healthTitle}>
+              <span className="atlas-statusbar__dot" style={{ background: dot }} aria-hidden="true" />
+              <span className="atlas-statusbar__hide-xs">{healthLabel}</span>
+            </span>
+          )}
+        </div>
+
+        <div className="atlas-statusbar__controls">
+          <select
+            className="atlas-statusbar__city"
+            value={cityId}
+            onChange={(e) => useAtlas.getState().setCityId(e.target.value)}
+            aria-label="City"
+          >
+            {cities.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+
+          <MapModeToggle />
+
+          <div className="atlas-statusbar__menu-wrap" ref={menuWrapRef}>
+            <button
+              ref={menuBtnRef}
+              type="button"
+              className="atlas-statusbar__more"
+              onClick={() => setMenuOpen((v) => !v)}
+              aria-label="More options"
+              aria-expanded={menuOpen}
+              aria-haspopup="menu"
+              title="More options"
+            >
+              <MoreHorizontal size={18} aria-hidden="true" />
+            </button>
+
+            {menuOpen && (
+              <div
+                ref={menuRef}
+                className="atlas-statusbar__menu"
+                role="menu"
+                aria-label="Atlas options"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="atlas-statusbar__menu-item"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setHowOpen(true);
+                  }}
+                >
+                  <FileCode2 size={15} aria-hidden="true" />
+                  <span>How it's built</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="atlas-statusbar__menu-item"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setKeyDialogOpen(true);
+                  }}
+                >
+                  <KeyRound size={15} aria-hidden="true" />
+                  <span>{credential.source === 'byok' ? 'Personal AI key' : 'AI key'}</span>
+                </button>
+                <a
+                  role="menuitem"
+                  className="atlas-statusbar__menu-item"
+                  href={SOURCE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setMenuOpen(false)}
+                >
+                  <ExternalLink size={15} aria-hidden="true" />
+                  <span>Source</span>
+                </a>
+              </div>
+            )}
+          </div>
+        </div>
+      </header>
+      <HowItsBuilt open={howOpen} onClose={() => setHowOpen(false)} returnFocusRef={menuBtnRef} />
     </>
   );
 }
 
 /**
  * Switch the map between the 2D vector basemap and the photorealistic 3D map.
- *
- * Until now `mapMode` was only ever set from the active recipe's static
- * declaration, so photoreal 3D was reachable only by choosing Cinema, and there
- * was no way back. Making it a real control also means the agent's `map.fly`
- * effects resolve to genuine 3D fly-overs (see `applyAtlasEffects`) in whatever
- * recipe you are in, rather than pitching the flat map.
  */
 function MapModeToggle() {
   const mode = useAtlas((s) => s.mapMode);
@@ -124,105 +196,14 @@ function MapModeToggle() {
   return (
     <button
       type="button"
-      className="atlas-statusbar__link atlas-statusbar__service"
+      className="atlas-statusbar__mode"
       onClick={() => setMapMode(is3d ? '2d' : '3d')}
       aria-pressed={is3d}
-      title={is3d ? 'Photorealistic 3D: switch back to the 2D map' : 'Switch to the photorealistic 3D map'}
+      aria-label={is3d ? 'Switch to 2D map' : 'Switch to 3D map'}
+      title={is3d ? 'Switch to 2D map' : 'Switch to photorealistic 3D map'}
     >
-      {is3d ? <Box size={13} aria-hidden="true" /> : <MapIcon size={13} aria-hidden="true" />}
-      <span className="atlas-statusbar__hide-xs">{is3d ? '3D' : '2D'}</span>
+      {is3d ? <Box size={15} aria-hidden="true" /> : <MapIcon size={15} aria-hidden="true" />}
+      <span>{is3d ? '3D' : '2D'}</span>
     </button>
   );
-}
-
-function PlaceAutocompleteSearch() {
-  const hostRef = useRef<HTMLSpanElement>(null);
-  type PlaceAutocompleteEl = HTMLElement & {
-    placeholder?: string;
-    requestedLanguage?: string;
-    requestedRegion?: string;
-    includedRegionCodes?: string[];
-    internalUsageAttributionIds?: string[];
-  };
-  const setMarkers = useAtlas((s) => s.setMarkers);
-  const selectMarker = useAtlas((s) => s.selectMarker);
-  const setCamera = useAtlas((s) => s.setCamera);
-  const pushToast = useAtlas((s) => s.pushToast);
-  const cityId = useAtlas((s) => s.cityId);
-  const cities = useAtlas((s) => s.cities);
-  const preset = cities.find((c) => c.id === cityId) ?? cities[0];
-
-  useEffect(() => {
-    let disposed = false;
-    let element: PlaceAutocompleteEl | null = null;
-    const onSelect = async (event: Event) => {
-      const customEvent = event as Event & {
-        placePrediction?: { toPlace?: () => google.maps.places.Place };
-        detail?: { placePrediction?: { toPlace?: () => google.maps.places.Place } };
-      };
-      const place = customEvent.placePrediction?.toPlace?.() ?? customEvent.detail?.placePrediction?.toPlace?.();
-      if (!place) return;
-      try {
-        await place.fetchFields({ fields: ['id', 'displayName', 'location', 'formattedAddress', 'rating', 'photos'] });
-        if (disposed || !place.location) return;
-        const id = place.id;
-        const marker = {
-          id: `search-${id}`,
-          position: { lat: place.location.lat(), lng: place.location.lng() },
-          title: place.displayName ?? 'Selected place',
-          glyph: '⌕',
-          color: '#6d5ef3',
-          kind: 'pin' as const,
-          placeId: id,
-        };
-        setMarkers([marker]);
-        selectMarker(marker.id);
-        setCamera({ kind: 'fly', center: marker.position, zoom: 16.5 });
-        if (id) void placeDetails(id).catch(() => undefined);
-
-        // Notify active scenario
-        const scenarioId = useAtlas.getState().activeScenario;
-        const scenarioMod = SCENARIOS[scenarioId];
-        if (scenarioMod?.onPlaceSelect) {
-          void scenarioMod.onPlaceSelect(place);
-        }
-      } catch (err) {
-        pushToast('warn', `Place selection failed: ${err instanceof Error ? err.message : String(err)}`);
-      }
-    };
-
-    void (async () => {
-      const placesLib = await lib('places').catch(() => null);
-      if (disposed || !hostRef.current) return;
-      const PlaceAutocomplete = (
-        placesLib as unknown as {
-          PlaceAutocompleteElement?: new (opts?: Record<string, unknown>) => PlaceAutocompleteEl;
-        } | null
-      )?.PlaceAutocompleteElement;
-      if (PlaceAutocomplete) {
-        element = new PlaceAutocomplete({
-          internalUsageAttributionIds: [USAGE_ATTRIBUTION_ID],
-        });
-      } else {
-        const ctor = customElements.get('gmp-place-autocomplete');
-        if (!ctor) return;
-        element = new ctor() as PlaceAutocompleteEl;
-      }
-      element.className = 'atlas-place-autocomplete';
-      element.placeholder = 'Search places';
-      element.requestedLanguage = 'en';
-      element.requestedRegion = preset.country;
-      element.includedRegionCodes = [preset.country];
-      element.addEventListener('gmp-select', onSelect);
-      hostRef.current.replaceChildren(element);
-    })();
-
-    return () => {
-      disposed = true;
-      element?.removeEventListener('gmp-select', onSelect);
-      hostRef.current?.replaceChildren();
-    };
-  }, [preset.country, pushToast, selectMarker, setCamera, setMarkers]);
-
-  return <span className="atlas-place-autocomplete-host" ref={hostRef} aria-label="Search places with Places UI Kit" />;
 }

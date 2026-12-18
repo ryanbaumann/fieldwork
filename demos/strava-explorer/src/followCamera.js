@@ -2,6 +2,7 @@
 
 import { debug, error } from './log.js';
 import { toLatLngLiteral } from './latlng.js';
+import { CAMERA_PRESETS } from './uiHelpers.js';
 import {
     DEFAULT_ALTITUDE_M,
     clamp,
@@ -31,9 +32,9 @@ let followCameraCumulativeDistances = null; // Float64Array of cumulative distan
 let followCameraSpeedMultiplier = 1.0; // Current speed multiplier
 
 // Tour Configurable Settings
-let cameraHeightOffset = 120; // meters of terrain clearance around the path point
-let cameraRangeOffset = 760; // meters range
-let cameraTiltOffset = 64; // degrees tilt
+let cameraHeightOffset = CAMERA_PRESETS.scenic.height; // meters of terrain clearance around the path point
+let cameraRangeOffset = CAMERA_PRESETS.scenic.range; // meters range
+let cameraTiltOffset = CAMERA_PRESETS.scenic.tilt; // degrees tilt
 let cameraSmoothness = 0.18; // LERP factor; higher defaults reduce lag during fly-throughs
 let filteredHeading = null;
 let lastCameraUpdateTime = null;
@@ -211,34 +212,7 @@ export async function loadTourRoute(routeCoords) {
     // Reset photo triggers list
     photoTriggers = [];
     debug(`Follow camera duration set to ${(followCameraBaseDuration / 1000).toFixed(0)}s for ${followCameraPathDistance.toFixed(1)} km (Exact snap array built: ${followCameraCumulativeDistances.length} points).`);
-    
-    // Smart profile defaults assessment based on terrain and elevation gain
-    let globalMinAlt = Infinity;
-    let globalMaxAlt = -Infinity;
-    followCameraSamples.forEach(p => {
-        const alt = p.altitude ?? DEFAULT_ALTITUDE_M;
-        globalMinAlt = Math.min(globalMinAlt, alt);
-        globalMaxAlt = Math.max(globalMaxAlt, alt);
-    });
-    const totalElevationGain = Math.max(0, globalMaxAlt - globalMinAlt);
-    
-    if (totalElevationGain > 450) { // High Alpine Climb
-        cameraHeightOffset = 180;
-        cameraRangeOffset = 1150;
-        cameraTiltOffset = 42;
-        debug(`[loadTourRoute] Smart Profile: High Alpine. Gain: ${totalElevationGain.toFixed(0)}m. Set tight tilt and high range.`);
-    } else if (totalElevationGain > 120) { // Rolling Hills / Moderate
-        cameraHeightOffset = 130;
-        cameraRangeOffset = 760;
-        cameraTiltOffset = 58;
-        debug(`[loadTourRoute] Smart Profile: Rolling Hills. Gain: ${totalElevationGain.toFixed(0)}m.`);
-    } else { // Flat Coastal / Urban
-        cameraHeightOffset = 85;
-        cameraRangeOffset = 460;
-        cameraTiltOffset = 68;
-        debug(`[loadTourRoute] Smart Profile: Flat Coastal. Gain: ${totalElevationGain.toFixed(0)}m. Set scenic close range.`);
-    }
-    
+
     currentProgress = 0;
     filteredHeading = null;
     lastCameraUpdateTime = null;
@@ -522,11 +496,16 @@ export function updateCameraForProgress(progress, snapDirectly = false) {
         ? 1.0
         : clamp(1 - Math.pow(1 - perFrameFactor, frameSeconds * 60), 0, 1);
 
+    const currentCenter = toLatLngLiteral(map3d.center);
+    const hasCurrentCenter = Boolean(map3d.center && Number.isFinite(currentCenter.lat) && Number.isFinite(currentCenter.lng));
+    const currentAltitude = Number.isFinite(map3d.center?.altitude) ? map3d.center.altitude : targetCameraPosition.center.altitude;
     const currentCamera = {
-        center: map3d.center,
-        heading: map3d.heading,
-        range: map3d.range,
-        tilt: map3d.tilt
+        center: hasCurrentCenter
+            ? { lat: currentCenter.lat, lng: currentCenter.lng, altitude: currentAltitude }
+            : targetCameraPosition.center,
+        heading: Number.isFinite(map3d.heading) ? map3d.heading : targetCameraPosition.heading,
+        range: Number.isFinite(map3d.range) ? map3d.range : targetCameraPosition.range,
+        tilt: Number.isFinite(map3d.tilt) ? map3d.tilt : targetCameraPosition.tilt
     };
 
     const interpolatedCamera = {

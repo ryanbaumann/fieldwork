@@ -99,7 +99,7 @@ function seedDemoCandidates(cityId: string, location?: LatLng): void {
         id: `demo-evidence-${candidate.id}`,
         kind: 'place',
         provenance: 'generated',
-        sourceLabel: 'Deterministic Atlas demo fixture — not live Google Maps data',
+        sourceLabel: 'Deterministic Atlas demo fixture: not live Google Maps data',
         confidence: candidate.confidence,
         location: candidate.location,
         limitations: ['Synthetic scoring for interaction demonstration only.', 'No real-world claim is made.'],
@@ -218,7 +218,7 @@ export function handoffMissionToAdStudio(): boolean {
       id: winner.id,
       name: winner.label,
       location: winner.location ?? missionAnchor() ?? { lat: 0, lng: 0 },
-      formattedAddress: 'Deterministic demo fixture — not a real place',
+      formattedAddress: 'Deterministic demo fixture: not a real place',
       primaryType: 'demo_fixture',
     }, state.mission.goal);
     adstudio().setFacts({
@@ -314,7 +314,7 @@ function continueMissionInAdStudio(winnerLabel: string, demo: boolean): void {
   // The demo path is a synchronous fixture and needs no copilot turn.
   if (!demo) {
     sendInternalToCopilot(
-      `The approved location "${winnerLabel}" is already set as this campaign's business — its Places ` +
+      `The approved location "${winnerLabel}" is already set as this campaign's business. Its Places ` +
         'details are loaded, so do NOT call set_campaign_business or search_places again. Gather the grounded ' +
         'campaign facts, then generate the campaign creative right away: skip the art-direction picker and pick ' +
         'one strong grounded style yourself. When the creative is ready, say in one line why it fits this ' +

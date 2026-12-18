@@ -12,21 +12,21 @@ export const PresetImage: React.FC<PresetImageProps> = ({ src, alt }) => {
 
   if (error) {
     return (
-      <div className="absolute inset-0 bg-gradient-to-br from-indigo-50 to-purple-50 dark:from-gray-800 dark:to-gray-900 flex flex-col items-center justify-center text-primary-300 dark:text-gray-700">
-        <Scissors size={32} className="mb-2 opacity-50" />
+      <div className="absolute inset-0 bg-slate-100 dark:bg-slate-800 flex flex-col items-center justify-center text-slate-500 dark:text-slate-400">
+        <Scissors size={28} aria-hidden="true" />
       </div>
     );
   }
 
   return (
     <>
-      {!loaded && <div className="absolute inset-0 bg-gray-200 dark:bg-gray-800 animate-pulse" />}
+      {!loaded && <div className="absolute inset-0 bg-slate-200 dark:bg-slate-800 animate-pulse" />}
       <img
         src={src}
         alt={alt}
         loading="lazy"
         decoding="async"
-        className={`absolute inset-0 w-full h-full object-cover transition-all duration-700 ${loaded ? 'opacity-100' : 'opacity-0'}`}
+        className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-300 ${loaded ? 'opacity-100' : 'opacity-0'}`}
         onLoad={() => setLoaded(true)}
         onError={() => setError(true)}
       />

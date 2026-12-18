@@ -20,6 +20,7 @@ let riderSportKey = 'default';
 let photoLoadSessionId = 0;
 let mapReadyPromise = null;
 let defaultOrbitActive = false;
+let mapErrorOccurred = false;
 
 // GMP Class variables (populated in initMap)
 let Map3DElement, Marker3DElement, Marker3DInteractiveElement, Polyline3DElement, AltitudeMode, MapMode, PinElement, PopoverElement;
@@ -37,6 +38,10 @@ const MAP_LOAD_TIMEOUT_MS = 15_000;
 export function setHelpers(helpers) {
     showLoading = helpers.showLoading;
     showError = helpers.showError;
+}
+
+export function isMapReady() {
+    return Boolean(map3d) && !mapErrorOccurred;
 }
 
 async function loadGoogleMapsApi(apiKey, libraries) {
@@ -93,6 +98,7 @@ export async function initMap(mapHostElement, apiKey) {
     if (!apiKey) throw new Error("Google Maps API Key is required.");
 
     showLoading(true, "Loading Google Maps...");
+    mapErrorOccurred = false;
     const libraries = ["maps3d", "marker", "elevation", "geometry", "core"];
 
     try {
@@ -125,6 +131,7 @@ export async function initMap(mapHostElement, apiKey) {
 
         // E3: Listen for gmp-error to show error notices
         map3d.addEventListener('gmp-error', (e) => {
+            mapErrorOccurred = true;
             error("Map3DElement error:", e);
             const detailStr = String(e.detail?.error?.message || e.detail?.error || e.message || e);
             if (detailStr.includes('ApiTargetBlockedMapError')) {
@@ -224,6 +231,15 @@ export async function flyToLocation(targetCoords, range = 1000, tilt = 60, headi
         altitude: targetCoords.altitude ?? await getClientElevation(targetCoords) // Fetch if missing
     };
 
+    const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    if (duration <= 0 || reducedMotion) {
+        map3d.center = centerWithAltitude;
+        map3d.range = range;
+        map3d.tilt = tilt;
+        map3d.heading = heading;
+        return;
+    }
+
     const endCamera = { center: centerWithAltitude, range, tilt, heading };
     try {
         showLoading(true, "Moving camera...");
@@ -240,7 +256,35 @@ export async function flyToLocation(targetCoords, range = 1000, tilt = 60, headi
     }
 }
 
+export function computeBoundsFromPath(decodedPathLatLng) {
+    if (!Array.isArray(decodedPathLatLng) || decodedPathLatLng.length === 0) return null;
+    let minLat = Infinity;
+    let maxLat = -Infinity;
+    let minLng = Infinity;
+    let maxLng = -Infinity;
+    let count = 0;
+
+    for (const point of decodedPathLatLng) {
+        if (!point) continue;
+        const { lat, lng } = toLatLngLiteral(point);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+        if (lat < minLat) minLat = lat;
+        if (lat > maxLat) maxLat = lat;
+        if (lng < minLng) minLng = lng;
+        if (lng > maxLng) maxLng = lng;
+        count++;
+    }
+
+    if (count === 0) return null;
+    return {
+        center: { lat: (minLat + maxLat) / 2, lng: (minLng + maxLng) / 2 },
+        ne: { lat: maxLat, lng: maxLng },
+        sw: { lat: minLat, lng: minLng }
+    };
+}
+
 export async function frameRoute(decodedPathLatLng, options = {}) {
+    if (!map3d || mapErrorOccurred || !decodedPathLatLng || decodedPathLatLng.length === 0) return;
     // E3: Wait for map initial steady state if promise exists (with a 500ms timeout fallback)
     if (mapReadyPromise) {
         await Promise.race([
@@ -248,36 +292,65 @@ export async function frameRoute(decodedPathLatLng, options = {}) {
             new Promise((resolve) => setTimeout(resolve, 500))
         ]);
     }
+    if (!map3d || mapErrorOccurred) return;
 
-    if (!decodedPathLatLng || decodedPathLatLng.length === 0) return;
-    const LatLngBoundsClass = LatLngBounds;
-    const bounds = new LatLngBoundsClass();
-    decodedPathLatLng.forEach((point) => bounds.extend(point));
-    if (bounds.isEmpty()) return;
+    let center = null;
+    let ne = null;
+    let sw = null;
 
-    const center = bounds.getCenter().toJSON();
-    const ne = bounds.getNorthEast().toJSON();
-    const sw = bounds.getSouthWest().toJSON();
-    let diagonalDistance = 5000;
-    if (google?.maps?.geometry?.spherical && LatLng) {
-        diagonalDistance = google.maps.geometry.spherical.computeDistanceBetween(
-            new LatLng(ne.lat, ne.lng),
-            new LatLng(sw.lat, sw.lng)
-        );
+    if (LatLngBounds) {
+        try {
+            const bounds = new LatLngBounds();
+            decodedPathLatLng.forEach((point) => bounds.extend(toLatLngLiteral(point)));
+            if (!bounds.isEmpty?.()) {
+                const rawCenter = bounds.getCenter?.();
+                const rawNe = bounds.getNorthEast?.();
+                const rawSw = bounds.getSouthWest?.();
+                if (rawCenter && rawNe && rawSw) {
+                    center = typeof rawCenter.toJSON === 'function' ? rawCenter.toJSON() : toLatLngLiteral(rawCenter);
+                    ne = typeof rawNe.toJSON === 'function' ? rawNe.toJSON() : toLatLngLiteral(rawNe);
+                    sw = typeof rawSw.toJSON === 'function' ? rawSw.toJSON() : toLatLngLiteral(rawSw);
+                }
+            }
+        } catch (e) {
+            warn('[frameRoute] LatLngBounds failed, falling back to path bounds:', e);
+        }
+    }
+
+    if (!center || !ne || !sw) {
+        const fallback = computeBoundsFromPath(decodedPathLatLng);
+        if (!fallback) return;
+        ({ center, ne, sw } = fallback);
+    }
+
+    let diagonalDistance = haversineKm(ne, sw) * 1000;
+    if (google?.maps?.geometry?.spherical?.computeDistanceBetween && LatLng) {
+        try {
+            diagonalDistance = google.maps.geometry.spherical.computeDistanceBetween(
+                new LatLng(ne.lat, ne.lng),
+                new LatLng(sw.lat, sw.lng)
+            );
+        } catch (e) {
+            warn('[frameRoute] Spherical distance failed, using haversine fallback:', e);
+        }
+    }
+    if (!Number.isFinite(diagonalDistance)) {
+        diagonalDistance = 5000;
     }
     const range = Math.max(900, diagonalDistance * (options.rangeMultiplier ?? 1.45));
     await flyToLocation(center, range, options.tilt ?? 62, options.heading ?? 0, options.duration ?? 1400);
 }
 
 export async function flyToRoutePoint(decodedPathLatLng, routePoint = 'start') {
-    if (!decodedPathLatLng || decodedPathLatLng.length === 0) return;
+    if (!map3d || !decodedPathLatLng || decodedPathLatLng.length === 0) return;
     const point = routePoint === 'finish' ? decodedPathLatLng[decodedPathLatLng.length - 1] : decodedPathLatLng[0];
+    const literal = toLatLngLiteral(point);
     const heading = routePoint === 'finish' ? (map3d?.heading ?? 0) + 180 : map3d?.heading ?? 0;
-    await flyToLocation(point.toJSON(), 650, 72, heading, 1200);
+    await flyToLocation(literal, 650, 72, heading, 1200);
 }
 
 export async function orbitCurrentView(duration = 9000) {
-    if (!map3d?.flyCameraAround) return;
+    if (!map3d?.flyCameraAround || mapErrorOccurred || !map3d.center) return;
     try {
         showLoading(true, 'Orbiting route...');
         await map3d.flyCameraAround({ camera: { center: map3d.center, range: map3d.range, tilt: Math.max(map3d.tilt ?? 65, 65), heading: map3d.heading ?? 0 }, durationMillis: duration, repeatCount: 1 });
@@ -325,8 +398,8 @@ export function decodePolyline(polylineString) {
 }
 
 export function displayPolyline(decodedPathLatLng) { // Expects array of LatLng objects
-    if (!map3d || !Polyline3DElement || !AltitudeMode) {
-        showError("Map or necessary 3D components not ready for polyline.");
+    if (!map3d || mapErrorOccurred || !Polyline3DElement || !AltitudeMode) {
+        debug("[displayPolyline] Map or 3D components unavailable; skipping 3D polyline render.");
         return null;
     }
     if (!decodedPathLatLng || decodedPathLatLng.length === 0) {
@@ -631,8 +704,7 @@ function createPhotoPopover(group) {
         nextButton.setAttribute('aria-label', 'Next photo');
         nextButton.addEventListener('click', () => show(activeIdx + 1));
 
-        const dotRow = el('div', 'photo-pop-dots');
-        dotRow.setAttribute('role', 'tablist');
+        const dotRow = el('nav', 'photo-pop-dots');
         dotRow.setAttribute('aria-label', 'Photos at this spot');
         photos.forEach((_, i) => {
             const dot = el('button', 'photo-pop-dot');
@@ -677,8 +749,8 @@ function createPhotoPopover(group) {
 }
 
 export async function displayPhotoMarkers(photosData) { // photosData = array from Strava API
-    if (!map3d || !Marker3DInteractiveElement || !PopoverElement || !AltitudeMode) {
-        showError("Map or necessary 3D components not ready for photo markers.");
+    if (!map3d || mapErrorOccurred || !Marker3DInteractiveElement || !PopoverElement || !AltitudeMode) {
+        debug("[displayPhotoMarkers] Map or 3D components unavailable; skipping photo markers.");
         return;
     }
 
@@ -873,6 +945,7 @@ export function updateTrackingMarker(position) {
     }
     
     const literal = toLatLngLiteral(position);
+    if (!literal || !Number.isFinite(literal.lat) || !Number.isFinite(literal.lng)) return;
     try {
         trackingMarker.position = { ...literal, altitude: 5 }; // Boost relative to ground directly by 5 meters
         if (!trackingMarker.parentNode) {
@@ -885,19 +958,19 @@ export function updateTrackingMarker(position) {
 
 export async function startDefaultOrbit() {
     if (!map3d) return;
+    const dolomitesCenter = { lat: 46.4312, lng: 11.8512, altitude: 2500 };
+    map3d.center = dolomitesCenter;
+    map3d.range = 4000;
+    map3d.tilt = 60;
+    map3d.heading = 0;
+
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-        debug("Skipping scenic orbit due to prefers-reduced-motion.");
+        debug("Positioned Dolomites view without orbit due to prefers-reduced-motion.");
         return;
     }
     debug("Starting scenic orbit over the Dolomites.");
     defaultOrbitActive = true;
     try {
-        const dolomitesCenter = { lat: 46.4312, lng: 11.8512, altitude: 2500 };
-        map3d.center = dolomitesCenter;
-        map3d.range = 4000;
-        map3d.tilt = 60;
-        map3d.heading = 0;
-
         await map3d.flyCameraAround({
             camera: {
                 center: dolomitesCenter,

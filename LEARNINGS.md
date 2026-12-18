@@ -2,6 +2,21 @@
 
 This log captures durable lessons discovered while building and maintaining the portfolio and demo lab, keeping the root instructions lean.
 
+## 2026-12-18 - `importLibrary('core')` for `ControlPosition`, Vite 8 Rolldown dead-code elimination, and `@media print` `.no-print` ancestry
+
+Context: Upgrading all 7 Labs demos (`real-world-reasoning-agent`, `infographic-agent`, `hairstyle-ai-studio`, `strava-explorer`, `aqi-map`, `isochrones`, `voice-studio`) to latest public npm dependencies (`vite` 8.4.4, `typescript` 7.1.2, `@google/genai` 3.12.0) and auditing/simplifying their UI/UX, agent flows, and mobile layouts.
+
+Learning:
+1. `@googlemaps/js-api-loader` v2's `importLibrary('maps')` does not guarantee `google.maps.ControlPosition` is initialized on the global namespace before `importLibrary('core')` resolves; reading `google.maps.ControlPosition.TOP_RIGHT` throws `TypeError: Cannot read properties of undefined (reading 'TOP_RIGHT')` at runtime in live browsers even when every unit test and Vite build succeeds. Always load `importLibrary('core')` alongside `maps` and read `mapsLib?.ControlPosition ?? coreLib?.ControlPosition ?? globalThis.google?.maps?.ControlPosition`.
+2. Upgrading dependencies from a workstation whose `/usr/local/etc/npmrc` points at a corporate proxy registry causes `npm outdated` and `npm install` to resolve stale versions or write internal registry URLs into `package-lock.json`. Always pass `--registry=https://registry.npmjs.org` and verify zero internal registry hostnames exist in any lockfile.
+3. Vite 8 (Rolldown) dead-code-eliminates branches guarded by statically-undefined `import.meta.env.VITE_*` checks during keyless CI builds, which can strip required OAuth URL constants checked by `scripts/smoke.mjs` (`https://www.strava.com/oauth/authorize`). Keep URL builders in pure helper functions outside dead-branch guards.
+4. Placing `.no-print` (`display: none !important` in `@media print`) on an outer modal backdrop hides child `.salon-brief-print` nodes even if the child sets `visibility: visible`. Apply `.no-print` only to non-printable sibling chrome (close button, header bar, action footer), never to an ancestor of the printable target.
+5. In `demos/aqi-map`, computing AQI badge ink contrast with a naive YIQ threshold (`> 0.58`) picks white text on Good US AQI (`#00e400`, `1.73:1` contrast). True WCAG sRGB relative luminance (`L > 0.179`) selects dark ink (`#08111f`, `11.0:1`).
+
+Evidence: Live desktop (`1440×900`) and mobile (`390×844`) browser verification on `http://localhost:8080` caught the `ControlPosition.TOP_RIGHT` init error in `isochrones` and `toJSON` Maps 3D fallback crash in `strava-explorer`; independent diff review caught the `SalonBriefModal` `.no-print` ancestor bug and Atlas `:focus-visible` overrides. Re-verification passed 7/7 demos live alongside `node scripts/build-local.mjs`, `gateway` tests, `scripts/smoke.mjs`, `npm run security:scan`, `check:labs`, `test:labs`, and `scripts/ci-audit.mjs` across all 7 demos.
+
+Use next time: Always pair unit/build verification with live desktop + mobile browser checks AND an independent diff review after UI/UX refactors; explicitly pass `--registry=https://registry.npmjs.org` on local npm upgrades; load `importLibrary('core')` before reading Maps enums like `ControlPosition`.
+
 ## 2026-12-18 - `gemini-helium` model ID prefix guards and `minimal` thinking support
 
 Context: Upgrading all Fieldwork gateway routes, demos (`real-world-reasoning-agent`, `infographic-agent`, `hairstyle-ai-studio`), `contactSpam`, and portable skills from `gemini-4-hydrogen` to `gemini-helium`.
