@@ -24,6 +24,7 @@ export const GEMINI_BYOK_HEADER = 'x-atlas-gemini-key';
 
 /** Production proxy allowlist. Keep in sync with src/lib/config.ts. */
 export const BASE_GEMINI_MODELS = Object.freeze([
+  'gemini-helium',
   'gemini-4-hydrogen',
   'gemini-4-argon',
   'gemini-4-carbon',
@@ -52,7 +53,7 @@ export const BASE_GEMINI_MODELS = Object.freeze([
 
 /** Models a key must be able to see before Atlas reports it as connected. */
 export const REQUIRED_GEMINI_MODELS = Object.freeze([
-  'gemini-4-hydrogen',
+  'gemini-helium',
 ]);
 
 export const SOLUTION_HEADER_HOSTS = new Set([

@@ -32,10 +32,10 @@ export const USAGE_ATTRIBUTION_ID = 'gmp_git_agentskills_v1';
  * GENAI_EXTRA_MODELS) or the /ai proxy will reject it with 403.
  *
  * Default routing: the main copilot and bounded task agents use
- * `gemini-4-hydrogen` at LOW thinking by default for fast interactive tool loops,
+ * `gemini-helium` at LOW thinking by default for fast interactive tool loops,
  * classification, formatting, suggestions, multimodal checks, and voice STT.
- * Users can switch the copilot to `medium` or `high` thinking in the Admin Panel
- * or via `VITE_GEMINI_CHAT_THINKING` for deeper reasoning.
+ * Users can switch the copilot to `minimal`, `medium`, or `high` thinking in
+ * the Admin Panel or via `VITE_GEMINI_CHAT_THINKING` for faster or deeper reasoning.
  * Where task agents emit JSON (e.g. follow-up suggestions), we constrain them with
  * a Gemini structured-output `responseJsonSchema` so the model stays reliable.
  *
@@ -54,11 +54,11 @@ export const USAGE_ATTRIBUTION_ID = 'gmp_git_agentskills_v1';
 const ORCHESTRATOR_MODEL =
   import.meta.env.VITE_GEMINI_ORCHESTRATOR_MODEL ||
   import.meta.env.VITE_GEMINI_CHAT_MODEL ||
-  'gemini-4-hydrogen';
+  'gemini-helium';
 const WORKER_MODEL =
   import.meta.env.VITE_GEMINI_WORKER_MODEL ||
   import.meta.env.VITE_GEMINI_UTILITY_MODEL ||
-  'gemini-4-hydrogen';
+  'gemini-helium';
 const VISION_MODEL =
   import.meta.env.VITE_GEMINI_VISION_MODEL ||
   WORKER_MODEL;
@@ -67,7 +67,7 @@ const STT_MODEL =
   WORKER_MODEL;
 
 export const MODELS = {
-  /** Main orchestrator (copilot chat in every journey). Defaults to gemini-4-hydrogen. */
+  /** Main orchestrator (copilot chat in every journey). Defaults to gemini-helium. */
   orchestrator: ORCHESTRATOR_MODEL,
   /** Legacy alias for {@link MODELS.orchestrator}. */
   chat: ORCHESTRATOR_MODEL,
@@ -135,7 +135,7 @@ export const DEFAULT_THINKING_CONFIG = THINKING_CONFIGS.other;
 
 /**
  * Safely resolves the thinkingConfig object based on model support.
- * - Gemini 4.x and 3.x models default to LOW thinking for responsive UI latency.
+ * - Gemini Helium, 4.x, and 3.x models default to LOW thinking for responsive UI latency.
  * - Gemini 2.5 models support thinkingBudget.
  * - Image, TTS, and Omni models do not support thinking config and return undefined.
  */
@@ -150,8 +150,8 @@ export function getThinkingConfig(
     return undefined;
   }
 
-  // Gemini 4.x and 3.x models (gemini-4-hydrogen, gemini-3.8-flash, etc.)
-  if (/^gemini-(?:4|3)/i.test(model)) {
+  // Gemini Helium, 4.x, and 3.x models (gemini-helium, gemini-4-hydrogen, gemini-3.8-flash, etc.)
+  if (/^gemini-(?:helium|4|3)/i.test(model)) {
     return { thinkingLevel: ThinkingLevel.LOW };
   }
 
@@ -173,16 +173,17 @@ export function getThinkingConfig(
 /**
  * Optional global override for the COPILOT CHAT model's thinking level, so you can
  * A/B the orchestrator thinking tier without code edits. Set
- * `VITE_GEMINI_CHAT_THINKING` to `low | medium | high`.
+ * `VITE_GEMINI_CHAT_THINKING` to `minimal | low | medium | high`.
  */
 export const CHAT_THINKING_OVERRIDE = import.meta.env.VITE_GEMINI_CHAT_THINKING as
+  | 'minimal'
   | 'low'
   | 'medium'
   | 'high'
   | undefined;
 
 const THINKING_LEVEL_BY_NAME: Record<string, ThinkingLevel> = {
-  minimal: ThinkingLevel.LOW,
+  minimal: ThinkingLevel.MINIMAL,
   low: ThinkingLevel.LOW,
   medium: ThinkingLevel.MEDIUM,
   high: ThinkingLevel.HIGH,
@@ -190,8 +191,9 @@ const THINKING_LEVEL_BY_NAME: Record<string, ThinkingLevel> = {
 
 /**
  * Thinking config for the copilot chat model. Honors `CHAT_THINKING_OVERRIDE`
- * when set (Gemini 4.x and 3.x support `thinkingLevel`); otherwise falls back to the
- * per-scenario default via {@link getThinkingConfig}.
+ * when set (Gemini Helium, 4.x, and 3.x support `thinkingLevel`; `minimal` is
+ * honored on `gemini-helium` and coerced to `low` on models that reject it);
+ * otherwise falls back to the per-scenario default via {@link getThinkingConfig}.
  */
 export function getChatThinkingConfig(
   model: string,
@@ -200,8 +202,12 @@ export function getChatThinkingConfig(
 ): { thinkingLevel?: ThinkingLevel; thinkingBudget?: number } | undefined {
   // Precedence: explicit runtime override (admin panel) -> env -> per-scenario default.
   const name = (override ?? CHAT_THINKING_OVERRIDE)?.toLowerCase();
-  if (name && THINKING_LEVEL_BY_NAME[name] && /^gemini-(?:4|3)/i.test(model)) {
-    return { thinkingLevel: THINKING_LEVEL_BY_NAME[name] };
+  if (name && THINKING_LEVEL_BY_NAME[name] && /^gemini-(?:helium|4|3)/i.test(model)) {
+    const resolved =
+      name === 'minimal' && !/^gemini-helium/i.test(model)
+        ? ThinkingLevel.LOW
+        : THINKING_LEVEL_BY_NAME[name];
+    return { thinkingLevel: resolved };
   }
   return getThinkingConfig(model, level);
 }

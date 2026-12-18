@@ -73,7 +73,7 @@ export function HowItsBuilt({ open, onClose }: { open: boolean; onClose: () => v
               This journey is one prompt and {toolCount} tools.
             </div>
             <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 6, lineHeight: 1.5 }}>
-              One reusable <code>gemini-4-hydrogen</code> agent loop coordinates purpose-built Google Maps tools,
+              One reusable <code>gemini-helium</code> agent loop coordinates purpose-built Google Maps tools,
               policies, typed state, and generated A2UI surfaces. The model interprets and replans; deterministic
               actions stay local.
             </div>

@@ -19,7 +19,7 @@ The canonical source lives in [ryanbaumann/fieldwork](https://github.com/ryanbau
 
 | Task | Model |
 | :--- | :--- |
-| Opt-in style recommendation (`/analyze`) | `gemini-4-hydrogen` (`MEDIUM` thinking, zero `temperature`) |
+| Opt-in style recommendation (`/analyze`) | `gemini-helium` (`LOW` thinking, zero `temperature`) |
 | Fast image generation and refinement (`generationMode: 'fast'`) | `gemini-3.1-flash-lite-image` |
 | Studio image generation and refinement (`generationMode: 'studio'`) | `gemini-nano-banana-2.1` |
 

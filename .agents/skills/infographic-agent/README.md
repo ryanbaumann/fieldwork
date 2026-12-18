@@ -34,7 +34,7 @@ npx infographic-agent "Top 5 programming languages in 2026"
 
 The skill executes a three-step pipeline:
 
-1. **Research and Plan (`gemini-4-hydrogen`)**: Grounds the topic with Google Search using `MEDIUM` thinking (`LOW` with `--no-research`) and omits `temperature`.
+1. **Research and Plan (`gemini-helium`)**: Grounds the topic with Google Search using `MEDIUM` thinking (`LOW` with `--no-research`) and omits `temperature`.
 2. **Evaluate**: Validates schema fields, prompt prefix, quoted text labels, source attribution, contrast guidance, and word count.
 3. **Render (`gemini-nano-banana-2.1` default)**: Generates a text-accurate infographic PNG. Pass `--image-model gemini-3.1-flash-lite-image` for faster drafts. Legacy `gemini-3.1-flash-image` inputs normalize automatically to `gemini-nano-banana-2.1`.
 

@@ -84,7 +84,7 @@ if (showHelp) {
 infographic-agent v${pkg.version}
 
 Generate a professional infographic PNG directly with Gemini: a research
-agent (gemini-4-hydrogen) prepares and validates the prompt, then the image
+agent (gemini-helium) prepares and validates the prompt, then the image
 model (gemini-nano-banana-2.1) renders it. No browser or Playwright needed.
 
 Usage:

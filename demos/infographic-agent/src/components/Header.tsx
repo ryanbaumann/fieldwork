@@ -20,7 +20,7 @@ export const Header: React.FC<HeaderProps> = ({ apiKey, onOpenKeyDialog }) => {
           <div>
             <div className="brand-title">
               Infographic Agent
-              <span className="brand-badge">Gemini 4 Hydrogen</span>
+              <span className="brand-badge">Gemini Helium</span>
             </div>
           </div>
         </div>

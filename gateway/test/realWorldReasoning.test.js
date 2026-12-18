@@ -513,7 +513,7 @@ test('Gemini validation checks required models with header-only authentication',
   });
   assert.equal(result.response.statusCode, 200);
   assert.equal(calls.length, 1);
-  assert.match(calls[0].url, /\/models\/gemini-4-hydrogen$/);
+  assert.match(calls[0].url, /\/models\/gemini-helium$/);
   assert.equal(calls.every(({ url }) => !url.includes(PERSONAL_KEY)), true);
   assert.equal(calls.every(({ init }) => init.headers['x-goog-api-key'] === PERSONAL_KEY), true);
 });
@@ -763,7 +763,7 @@ test('hosted Gemini health changes capabilities and blocks hosted requests with 
   resetHostedGeminiHealthForTesting();
 });
 
-test('Gemini 4 Hydrogen and Omni 1.2 Flash are allowlisted and hosted maxOutputTokens defaults to 32768', async () => {
+test('Gemini Helium, Hydrogen, and Omni 1.2 Flash are allowlisted and hosted maxOutputTokens defaults to 32768', async () => {
   const captured = [];
   const handler = createRealWorldReasoningHandler({ logger: () => {} });
   const env = {
@@ -771,9 +771,9 @@ test('Gemini 4 Hydrogen and Omni 1.2 Flash are allowlisted and hosted maxOutputT
     GEMINI_API_KEY: HOSTED_KEY,
     RWR_DAILY_AI_CAP: '10',
   };
-  const hydrogen = await invoke({
+  const helium = await invoke({
     handler,
-    path: 'ai/v1beta/models/gemini-4-hydrogen:generateContent',
+    path: 'ai/v1beta/models/gemini-helium:generateContent',
     method: 'POST',
     headers: { origin: 'https://fieldwork.test', 'content-type': 'application/json' },
     body: JSON.stringify({ contents: [{ parts: [{ text: 'plan mission' }] }] }),
@@ -786,8 +786,22 @@ test('Gemini 4 Hydrogen and Omni 1.2 Flash are allowlisted and hosted maxOutputT
       });
     },
   });
-  assert.equal(hydrogen.response.statusCode, 200);
+  assert.equal(helium.response.statusCode, 200);
   assert.equal(JSON.parse(captured[0].init.body).generationConfig.maxOutputTokens, 32_768);
+
+  const hydrogen = await invoke({
+    handler,
+    path: 'ai/v1beta/models/gemini-4-hydrogen:generateContent',
+    method: 'POST',
+    headers: { origin: 'https://fieldwork.test', 'content-type': 'application/json' },
+    body: JSON.stringify({ contents: [{ parts: [{ text: 'fallback mission' }] }] }),
+    env,
+    fetchImpl: async () => new Response('{"candidates":[]}', {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    }),
+  });
+  assert.equal(hydrogen.response.statusCode, 200);
 
   const omni12 = await invoke({
     handler,

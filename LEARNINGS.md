@@ -2,6 +2,18 @@
 
 This log captures durable lessons discovered while building and maintaining the portfolio and demo lab, keeping the root instructions lean.
 
+## 2026-12-18 - `gemini-helium` model ID prefix guards and `minimal` thinking support
+
+Context: Upgrading all Fieldwork gateway routes, demos (`real-world-reasoning-agent`, `infographic-agent`, `hairstyle-ai-studio`), `contactSpam`, and portable skills from `gemini-4-hydrogen` to `gemini-helium`.
+
+Learning:
+1. Unlike `gemini-4-hydrogen`, the public Gemini Helium API model ID is `gemini-helium` (no `gemini-4-` version prefix). Any prefix guard written as `/^gemini-(?:4|3)/i` (`demos/real-world-reasoning-agent/src/lib/config.ts`) or `model.startswith("gemini-4-")` (`.agents/skills/infographic-agent/portable_infographic.py`) silently stops matching `gemini-helium`, causing `getThinkingConfig()` to drop `thinkingConfig` (reverting to slow default `HIGH` reasoning) and causing the Python skill to start sending deprecated `temperature` again.
+2. `gemini-helium` reintroduces `minimal` thinking (`minimal`, `low`, `medium`, `high`, `xhigh`) while `gemini-4-*` models still reject `minimal` with HTTP 400. Keeping interactive defaults at `LOW`, honoring `minimal` only on `gemini-helium`, and coercing `minimal` to `LOW` on `gemini-4-*` preserves safe fallback A/B testing in `AdminPanel.tsx`.
+
+Evidence: Verified official `gemini-helium` model ID and thinking-level contract (`minimal`, `low`, `medium`, `high`, `xhigh`, no custom `temperature`) against Gemini API docs; unit suites across `gateway` (`214/214`), `demos/real-world-reasoning-agent` (`598/598`), `demos/infographic-agent` (`5/5`), `demos/hairstyle-ai-studio` (`10/10`), `.agents/skills/infographic-agent/test_portable_infographic.py` (`5/5`), `scripts/test/*.test.mjs` (`82/82`), and full local build + gateway smoke (`21/21`) all passed.
+
+Use next time: Never assume future Gemini named models carry a numeric generation prefix (`gemini-4-*`); match named model families explicitly in thinking/sampling capability guards and add regression tests for both the new model and retained fallback models.
+
 ## 2026-11-24 - Proxy canonicalization, loopback dev-tool boundaries, and automated secret/PII gates
 
 Context: Running a full-repository secret, PII, and vulnerability audit across `gateway/`, `demos/`, `scripts/`, docs, workflows, and git history.
