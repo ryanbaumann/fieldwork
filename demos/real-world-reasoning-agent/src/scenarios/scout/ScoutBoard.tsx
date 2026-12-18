@@ -67,27 +67,30 @@ export function ScoutBoard() {
         <h2 style={{ fontSize: 20, marginBottom: 4, display: 'flex', alignItems: 'center', gap: 8 }}>
           <Binoculars size={18} color="var(--accent-scout, #60a5fa)" /> Scout
           <button
+            type="button"
             onClick={() => void shareActiveRun()}
             className="glass"
             aria-label="Share this run"
             title="Share a link that replays this run live"
             style={{
               marginLeft: 'auto',
-              width: 30,
-              height: 30,
-              borderRadius: 9,
+              minWidth: 44,
+              minHeight: 44,
+              width: 44,
+              height: 44,
+              borderRadius: 10,
               display: 'grid',
               placeItems: 'center',
               color: 'var(--text-dim)',
             }}
           >
-            <Share2 size={15} />
+            <Share2 size={15} aria-hidden="true" />
           </button>
         </h2>
         <p style={{ color: 'var(--text-dim)', fontSize: 13, lineHeight: 1.5 }}>
-          A site-selection analyst that grounds each candidate in real imagery — Street View plus an overhead
-          satellite view, read by Gemini — then fuses visibility, condition and observed street activity with Places density,
-          environment and walk-time access into a ranked score and a side-by-side decision.
+          A site-selection analyst that grounds each candidate in real imagery (Street View plus an overhead
+          satellite view, read by Gemini), then fuses visibility, condition, and observed street activity with Places density,
+          environment, and walk-time access into a ranked score and a side-by-side decision.
         </p>
       </div>
 
@@ -134,9 +137,11 @@ export function ScoutBoard() {
           </div>
           {candidates.filter((c) => c.rank != null).length >= 2 && (
             <button
+              type="button"
               onClick={() => sendToCopilot('Compare the top sites and recommend a winner.')}
               className="glass"
               style={{
+                minHeight: 44,
                 padding: '9px 12px',
                 borderRadius: 10,
                 background: 'var(--glass-2)',
@@ -152,25 +157,26 @@ export function ScoutBoard() {
           {VIDEO_GEN_ENABLED && candidates.filter((c) => c.rank != null).length >= 1 && (
             <>
               <button
+                type="button"
                 onClick={() => sendToCopilot('Generate a walkthrough video of the winning site.')}
                 style={{
                   position: 'relative',
+                  minHeight: 44,
                   padding: '11px 12px',
                   borderRadius: 10,
-                  background: 'linear-gradient(135deg, #60a5fa 0%, #818cf8 100%)',
-                  color: '#06121f',
-                  fontWeight: 800,
+                  background: 'var(--brand-accent)',
+                  color: 'var(--brand-ink)',
+                  fontWeight: 700,
                   fontSize: 12.5,
-                  border: '1px solid var(--glass-line)',
+                  border: '1px solid transparent',
                   display: 'inline-flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   gap: 8,
                   cursor: 'pointer',
-                  boxShadow: '0 4px 18px rgba(96,165,250,0.32)',
                 }}
               >
-                <Clapperboard size={15} />
+                <Clapperboard size={15} aria-hidden="true" />
                 Walkthrough video
                 <NewBadge>New</NewBadge>
               </button>

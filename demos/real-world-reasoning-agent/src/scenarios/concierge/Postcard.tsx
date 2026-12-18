@@ -1,7 +1,9 @@
+import { useEffect, useRef } from 'react';
 import { X, Download, Loader2, Share2 } from 'lucide-react';
 import { useConcierge } from './store';
 import { atlas } from '@/state/store';
 import { buildReplayUrl, shareOrCopy } from '@/lib/share';
+import { useModalFocusTrap } from '@/shell/useModalFocusTrap';
 
 async function dataUrlToFile(dataUrl: string, filename: string): Promise<File> {
   const res = await fetch(dataUrl);
@@ -14,6 +16,22 @@ export function Postcard() {
   const open = useConcierge((s) => s.postcardOpen);
   const postcard = useConcierge((s) => s.postcard);
   const close = () => useConcierge.getState().openPostcard(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+
+  useModalFocusTrap(open, dialogRef, { initialFocusRef: closeBtnRef });
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        useConcierge.getState().openPostcard(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
 
   // Share the postcard image itself when the browser supports file sharing;
   // otherwise fall back to a replay link that re-plans this day live.
@@ -41,12 +59,12 @@ export function Postcard() {
       );
       const result = await shareOrCopy({
         url,
-        title: 'Atlas — my day, as a postcard',
+        title: 'Atlas: my day, as a postcard',
         text: firstPrompt || undefined,
         files: canShareFiles && file ? [file] : undefined,
       });
       if (result === 'copied') {
-        s.pushToast('info', 'Replay link copied — anyone who opens it watches Atlas plan this live.');
+        s.pushToast('info', 'Replay link copied. Anyone who opens it watches Atlas plan this live.');
       }
     } catch {
       // User dismissed the share sheet, or sharing is unavailable — no-op.
@@ -58,6 +76,7 @@ export function Postcard() {
   return (
     <div
       role="dialog"
+      aria-modal="true"
       aria-label="AI-generated postcard"
       onClick={close}
       style={{
@@ -74,6 +93,8 @@ export function Postcard() {
       }}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
         className="glass panel-scroll"
         style={{
@@ -83,7 +104,7 @@ export function Postcard() {
           width: 'min(560px, 92vw)',
           // Subtract the scrim's 24px padding top+bottom so the card's own edges
           // (header, download button) always stay reachable; the scrim scrolls too.
-          maxHeight: 'min(calc(100vh - 48px), 900px)',
+          maxHeight: 'min(calc(100dvh - 48px), 900px)',
           display: 'flex',
           flexDirection: 'column',
           gap: 12,
@@ -97,8 +118,8 @@ export function Postcard() {
             </div>
             <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>AI-generated image · Nano Banana</div>
           </div>
-          <button onClick={close} aria-label="Close" className="glass" style={{ width: 34, height: 34, borderRadius: 10, display: 'grid', placeItems: 'center' }}>
-            <X size={17} />
+          <button ref={closeBtnRef} type="button" onClick={close} aria-label="Close" className="glass" style={{ minWidth: 44, minHeight: 44, width: 44, height: 44, borderRadius: 10, display: 'grid', placeItems: 'center' }}>
+            <X size={17} aria-hidden="true" />
           </button>
         </div>
 
@@ -120,7 +141,7 @@ export function Postcard() {
             </div>
           )}
           {postcard.status === 'error' && (
-            <span style={{ fontSize: 13, color: 'var(--text-dim)' }}>Couldn't generate the postcard — try again.</span>
+            <span style={{ fontSize: 13, color: 'var(--text-dim)' }}>Couldn't generate the postcard. Try again.</span>
           )}
           {postcard.status === 'done' && postcard.dataUrl && (
             <img
@@ -138,10 +159,11 @@ export function Postcard() {
               download="atlas-postcard.png"
               style={{
                 flex: 1,
+                minHeight: 44,
                 padding: '11px 14px',
                 borderRadius: 12,
-                background: '#f59e0b',
-                color: '#0b0e14',
+                background: 'var(--brand-accent)',
+                color: 'var(--brand-ink)',
                 fontWeight: 700,
                 fontSize: 13.5,
                 display: 'inline-flex',
@@ -150,13 +172,15 @@ export function Postcard() {
                 gap: 8,
               }}
             >
-              <Download size={16} /> Download postcard
+              <Download size={16} aria-hidden="true" /> Download postcard
             </a>
             <button
+              type="button"
               onClick={() => void share()}
               className="glass"
               aria-label="Share this postcard"
               style={{
+                minHeight: 44,
                 padding: '11px 14px',
                 borderRadius: 12,
                 fontWeight: 700,

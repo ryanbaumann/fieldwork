@@ -14,7 +14,7 @@ export interface CityPreset {
   emoji: string;
   center: LatLng;
   zoom: number;
-  /** Fleet depots — four real-ish locations spread across the city. */
+  /** Fleet depots: four real-ish locations spread across the city. */
   fleetDepots: LatLng[];
   /** Three centers for seeding delivery demand via nearby search. */
   demandCenters: LatLng[];
@@ -47,32 +47,32 @@ export const CITIES: CityPreset[] = [
     demandFallback: { lat: 37.788, lng: -122.41 },
     suggestions: {
       concierge: [
-        'Plan me a perfect Saturday near the Ferry Building — coffee, art, golden-hour dinner, all walkable',
-        "It's raining — build my best indoor day downtown and show me the route",
+        'Plan me a perfect Saturday near the Ferry Building: coffee, art, golden-hour dinner, all walkable',
+        "It's raining: build my best indoor day downtown and show me the route",
         'Design a romantic North Beach evening and paint it as a postcard',
       ],
       insight: [
-        'Give me the verdict on living near Dolores Park — with receipts',
+        'Give me the verdict on living near Dolores Park: with receipts',
         'Would rooftop solar pay off at the Salesforce Tower? Show the signals',
         'Hayes Valley vs the Marina: judge them on air, commute, and weather',
       ],
       fleet: [
-        'Traffic just spiked — which van still hits the Marina on time?',
+        'Traffic just spiked: which van still hits the Marina on time?',
         'Assign the closest van to the oldest job and show your reasoning',
         'Reroute everything around the Embarcadero for the next hour',
       ],
       cinema: [
         'Fly the San Francisco icons tour',
         'Take me to the Golden Gate Bridge and tell me its story',
-        'Film Rome for me — narrate what you can prove',
+        'Film Rome for me: narrate what you can prove',
       ],
       adstudio: [
         'Turn Blue Bottle at the Ferry Building into a rainy-day campaign',
         'Story-format ad for a Mission taqueria, targeted to a 15-minute walk',
-        'Bold poster campaign for a Union Square boutique hotel — ship it',
+        'Bold poster campaign for a Union Square boutique hotel: ship it',
       ],
       scout: [
-        'Find the winning corner for an espresso bar in North Beach — defend the pick',
+        'Find the winning corner for an espresso bar in North Beach: defend the pick',
         'Which Valencia St storefront wins on visibility? Walk it and show me',
         'Site-select a flagship on the Embarcadero and rank every candidate',
       ],
@@ -100,32 +100,32 @@ export const CITIES: CityPreset[] = [
     demandFallback: { lat: 40.745, lng: -73.99 },
     suggestions: {
       concierge: [
-        'Plan me a perfect Saturday in SoHo — brunch, galleries, rooftop dinner, all walkable',
-        "It's raining — build my best indoor day in Midtown and show me the route",
+        'Plan me a perfect Saturday in SoHo: brunch, galleries, rooftop dinner, all walkable',
+        "It's raining: build my best indoor day in Midtown and show me the route",
         'Design a romantic West Village evening and paint it as a postcard',
       ],
       insight: [
-        'Give me the verdict on living near Washington Square Park — with receipts',
+        'Give me the verdict on living near Washington Square Park: with receipts',
         'Would rooftop solar pay off at Hudson Yards? Show the signals',
         'Upper West Side vs Williamsburg: judge them on air, commute, and weather',
       ],
       fleet: [
-        'Traffic just spiked — which van still hits Times Square on time?',
+        'Traffic just spiked: which van still hits Times Square on time?',
         'Assign the closest van to the oldest job and show your reasoning',
         'Reroute everything around the FDR Drive for the next hour',
       ],
       cinema: [
         'Fly the New York icons tour',
         'Take me to the Statue of Liberty and tell me its story',
-        'Film Rome for me — narrate what you can prove',
+        'Film Rome for me: narrate what you can prove',
       ],
       adstudio: [
         'Turn a coffee shop near Grand Central into a rainy-day campaign',
         'Story-format ad for an East Village pizzeria, targeted to a 15-minute walk',
-        'Bold poster campaign for a Times Square boutique hotel — ship it',
+        'Bold poster campaign for a Times Square boutique hotel: ship it',
       ],
       scout: [
-        'Find the winning corner for an espresso bar in the West Village — defend the pick',
+        'Find the winning corner for an espresso bar in the West Village: defend the pick',
         'Which SoHo Broadway storefront wins on visibility? Walk it and show me',
         'Site-select a flagship on Fifth Avenue and rank every candidate',
       ],
@@ -153,32 +153,32 @@ export const CITIES: CityPreset[] = [
     demandFallback: { lat: 51.512, lng: -0.12 },
     suggestions: {
       concierge: [
-        'Plan me a perfect Saturday in Covent Garden — coffee, a museum, Thames-view dinner, all walkable',
-        "It's raining — build my best indoor day in central London and show me the route",
+        'Plan me a perfect Saturday in Covent Garden: coffee, a museum, Thames-view dinner, all walkable',
+        "It's raining: build my best indoor day in central London and show me the route",
         'Design a romantic Soho evening and paint it as a postcard',
       ],
       insight: [
-        'Give me the verdict on living near Hyde Park — with receipts',
+        'Give me the verdict on living near Hyde Park: with receipts',
         'Would rooftop solar pay off at Canary Wharf? Show the signals',
         'Shoreditch vs Notting Hill: judge them on air, commute, and weather',
       ],
       fleet: [
-        'Traffic just spiked — which van still hits Piccadilly Circus on time?',
+        'Traffic just spiked: which van still hits Piccadilly Circus on time?',
         'Assign the closest van to the oldest job and show your reasoning',
         'Reroute everything around London Bridge for the next hour',
       ],
       cinema: [
         'Fly the London icons tour',
         'Take me to Tower Bridge and tell me its story',
-        'Film Rome for me — narrate what you can prove',
+        'Film Rome for me: narrate what you can prove',
       ],
       adstudio: [
         'Turn a café in Notting Hill into a rainy-day campaign',
         'Story-format ad for a Soho restaurant, targeted to a 15-minute walk',
-        'Bold poster campaign for a Covent Garden boutique hotel — ship it',
+        'Bold poster campaign for a Covent Garden boutique hotel: ship it',
       ],
       scout: [
-        'Find the winning corner for a coffee shop in Shoreditch — defend the pick',
+        'Find the winning corner for a coffee shop in Shoreditch: defend the pick',
         'Which Oxford Street storefront wins on visibility? Walk it and show me',
         'Site-select a flagship on the South Bank and rank every candidate',
       ],
@@ -206,32 +206,32 @@ export const CITIES: CityPreset[] = [
     demandFallback: { lat: 35.685, lng: 139.75 },
     suggestions: {
       concierge: [
-        'Plan me a perfect Saturday in Shibuya — kissaten coffee, Meiji Shrine, sunset ramen, all walkable',
-        "It's raining — build my best indoor day in Shinjuku and show me the route",
+        'Plan me a perfect Saturday in Shibuya: kissaten coffee, Meiji Shrine, sunset ramen, all walkable',
+        "It's raining: build my best indoor day in Shinjuku and show me the route",
         'Design a romantic Ginza evening and paint it as a postcard',
       ],
       insight: [
-        'Give me the verdict on living near Yoyogi Park — with receipts',
+        'Give me the verdict on living near Yoyogi Park: with receipts',
         'Would rooftop solar pay off at Tokyo Tower? Show the signals',
         'Shimokitazawa vs Nakameguro: judge them on air, commute, and weather',
       ],
       fleet: [
-        'Traffic just spiked — which van still hits Shibuya on time?',
+        'Traffic just spiked: which van still hits Shibuya on time?',
         'Assign the closest van to the oldest job and show your reasoning',
         'Reroute everything around the Shuto Expressway for the next hour',
       ],
       cinema: [
         'Fly the Tokyo icons tour',
         'Take me to Tokyo Tower and tell me its story',
-        'Film Rome for me — narrate what you can prove',
+        'Film Rome for me: narrate what you can prove',
       ],
       adstudio: [
         'Turn a ramen shop near Shinjuku Station into a rainy-day campaign',
         'Story-format ad for a Tsukiji sushi bar, targeted to a 15-minute walk',
-        'Bold poster campaign for a Roppongi boutique hotel — ship it',
+        'Bold poster campaign for a Roppongi boutique hotel: ship it',
       ],
       scout: [
-        'Find the winning corner for a café in Shimokitazawa — defend the pick',
+        'Find the winning corner for a café in Shimokitazawa: defend the pick',
         'Which Omotesando storefront wins on visibility? Walk it and show me',
         'Site-select a flagship on Takeshita Street and rank every candidate',
       ],
@@ -259,32 +259,32 @@ export const CITIES: CityPreset[] = [
     demandFallback: { lat: 48.858, lng: 2.345 },
     suggestions: {
       concierge: [
-        'Plan me a perfect Saturday in Le Marais — pâtisserie, a gallery, sunset Seine dinner, all walkable',
-        "It's raining — build my best indoor day near Saint-Germain and show me the route",
+        'Plan me a perfect Saturday in Le Marais: pâtisserie, a gallery, sunset Seine dinner, all walkable',
+        "It's raining: build my best indoor day near Saint-Germain and show me the route",
         'Design a romantic Montmartre evening and paint it as a postcard',
       ],
       insight: [
-        'Give me the verdict on living near the Luxembourg Gardens — with receipts',
+        'Give me the verdict on living near the Luxembourg Gardens: with receipts',
         'Would rooftop solar pay off at La Défense? Show the signals',
         'Le Marais vs the 16th: judge them on air, commute, and weather',
       ],
       fleet: [
-        'Traffic just spiked — which van still hits the Eiffel Tower on time?',
+        'Traffic just spiked: which van still hits the Eiffel Tower on time?',
         'Assign the closest van to the oldest job and show your reasoning',
         'Reroute everything around the Champs-Élysées for the next hour',
       ],
       cinema: [
         'Fly the Paris icons tour',
         'Take me to the Eiffel Tower and tell me its story',
-        'Film Rome for me — narrate what you can prove',
+        'Film Rome for me: narrate what you can prove',
       ],
       adstudio: [
         'Turn a pâtisserie in Le Marais into a rainy-day campaign',
         'Story-format ad for a Saint-Germain bistro, targeted to a 15-minute walk',
-        'Bold poster campaign for an Opéra boutique hotel — ship it',
+        'Bold poster campaign for an Opéra boutique hotel: ship it',
       ],
       scout: [
-        'Find the winning corner for a café near Canal Saint-Martin — defend the pick',
+        'Find the winning corner for a café near Canal Saint-Martin: defend the pick',
         'Which Rue de Rivoli storefront wins on visibility? Walk it and show me',
         'Site-select a flagship on the Champs-Élysées and rank every candidate',
       ],
@@ -312,32 +312,32 @@ export const CITIES: CityPreset[] = [
     demandFallback: { lat: -33.865, lng: 151.21 },
     suggestions: {
       concierge: [
-        'Plan me a perfect Saturday around Circular Quay — flat white, the gallery, harbour dinner, all walkable',
-        "It's raining — build my best indoor day in the CBD and show me the route",
+        'Plan me a perfect Saturday around Circular Quay: flat white, the gallery, harbour dinner, all walkable',
+        "It's raining: build my best indoor day in the CBD and show me the route",
         'Design a romantic Surry Hills evening and paint it as a postcard',
       ],
       insight: [
-        'Give me the verdict on living near the Royal Botanic Garden — with receipts',
+        'Give me the verdict on living near the Royal Botanic Garden: with receipts',
         'Would rooftop solar pay off at Darling Harbour? Show the signals',
         'Surry Hills vs Bondi Beach: judge them on air, commute, and weather',
       ],
       fleet: [
-        'Traffic just spiked — which van still hits the Opera House on time?',
+        'Traffic just spiked: which van still hits the Opera House on time?',
         'Assign the closest van to the oldest job and show your reasoning',
         'Reroute everything around the Harbour Bridge for the next hour',
       ],
       cinema: [
         'Fly the Sydney icons tour',
         'Take me to the Sydney Opera House and tell me its story',
-        'Film Rome for me — narrate what you can prove',
+        'Film Rome for me: narrate what you can prove',
       ],
       adstudio: [
         'Turn a café in The Rocks into a rainy-day campaign',
         'Story-format ad for a Surry Hills restaurant, targeted to a 15-minute walk',
-        'Bold poster campaign for a Darling Harbour boutique hotel — ship it',
+        'Bold poster campaign for a Darling Harbour boutique hotel: ship it',
       ],
       scout: [
-        'Find the winning corner for a coffee shop in Newtown — defend the pick',
+        'Find the winning corner for a coffee shop in Newtown: defend the pick',
         'Which George Street storefront wins on visibility? Walk it and show me',
         'Site-select a flagship on the Circular Quay promenade and rank every candidate',
       ],
@@ -378,32 +378,32 @@ export function createCustomCityPreset(name: string, country: string, center: La
     demandFallback: center,
     suggestions: {
       concierge: [
-        `Plan me a perfect Saturday in ${name} — coffee, a museum, golden-hour dinner, all walkable`,
-        `It's raining — build my best indoor day in ${name} and show me the route`,
+        `Plan me a perfect Saturday in ${name}: coffee, a museum, golden-hour dinner, all walkable`,
+        `It's raining: build my best indoor day in ${name} and show me the route`,
         `Design a romantic evening in ${name} and paint it as a postcard`,
       ],
       insight: [
-        `Give me the verdict on living in central ${name} — with receipts`,
+        `Give me the verdict on living in central ${name}: with receipts`,
         `Would rooftop solar pay off in central ${name}? Show the signals`,
         `Compare two parts of ${name}: judge them on air, commute, and weather`,
       ],
       fleet: [
-        `Traffic just spiked — which van still hits central ${name} on time?`,
+        `Traffic just spiked: which van still hits central ${name} on time?`,
         'Assign the closest van to the oldest job and show your reasoning',
         'Reroute everything around the main avenue for the next hour',
       ],
       cinema: [
         `Fly the ${name} icons tour`,
         `Take me to downtown ${name} and tell me its story`,
-        'Film Rome for me — narrate what you can prove',
+        'Film Rome for me: narrate what you can prove',
       ],
       adstudio: [
         `Turn a local business in ${name} into a rainy-day campaign`,
         `Story-format ad for a ${name} restaurant, targeted to a 15-minute walk`,
-        `Bold poster campaign for a ${name} boutique hotel — ship it`,
+        `Bold poster campaign for a ${name} boutique hotel: ship it`,
       ],
       scout: [
-        `Find the winning corner for a café in ${name} — defend the pick`,
+        `Find the winning corner for a café in ${name}: defend the pick`,
         `Which ${name} storefront wins on visibility? Walk it and show me`,
         `Site-select a flagship in ${name} and rank every candidate`,
       ],

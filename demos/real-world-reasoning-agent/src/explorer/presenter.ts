@@ -1,14 +1,34 @@
 import type { A2uiMessage, ComponentNode } from '@/genui/protocol';
 import { ATLAS_CATALOG_ID } from '@/genui/protocol';
 import { MAX_SHORTLIST_PLACES, isValidPlaceId, normalizePlaceId } from '@/lib/mapsUrl';
-import type { ExplorerAttribution, ExplorerCandidate, ExplorerView } from './contracts';
+import { buildExplorerFallbackAnswer } from './answer';
+import type { ExplorerAttribution, ExplorerCandidate, ExplorerTravelMode, ExplorerView } from './contracts';
 
 const TERMINAL = new Set<ExplorerView['stage']>([
   'ready', 'partial', 'empty', 'needs-clarification', 'failed', 'cancelled',
 ]);
 
-function minutes(candidate: ExplorerCandidate): string {
-  return candidate.route ? `${Math.max(1, Math.round(candidate.route.durationSeconds / 60))} min` : 'Unverified';
+function modeNoun(travelMode: ExplorerTravelMode): string {
+  return travelMode === 'DRIVE' ? 'drive' : 'walk';
+}
+
+function travelTag(candidate: ExplorerCandidate, travelMode: ExplorerTravelMode, maxTravelMinutes: number): string {
+  const mode = modeNoun(travelMode);
+  if (candidate.routeStatus === 'pending') return `Checking ${mode} time`;
+  if (!candidate.route) return 'Route unavailable';
+  const mins = Math.max(1, Math.round(candidate.route.durationSeconds / 60));
+  if (candidate.eligible) return `${mins} min ${mode}`;
+  return `${mins} min ${mode} (over ${maxTravelMinutes} min)`;
+}
+
+function candidateClaimText(candidate: ExplorerCandidate, view: ExplorerView): string {
+  const tag = travelTag(candidate, view.travelMode, view.maxTravelMinutes);
+  const prefix = candidate.id === view.winnerId
+    ? 'Top pick · '
+    : candidate.rank
+      ? `#${candidate.rank} · `
+      : '';
+  return `${prefix}${candidate.label} · ${tag}`;
 }
 
 function jacketInference(view: ExplorerView): string | undefined {
@@ -17,9 +37,9 @@ function jacketInference(view: ExplorerView): string | undefined {
     ? (view.weather.temperature.degrees - 32) * 5 / 9
     : view.weather.temperature.degrees;
   const wet = (view.weather.precipitationProbability ?? 0) >= 40;
-  if (wet) return 'Atlas inference · Bring a rain layer.';
-  if (celsius <= 15) return 'Atlas inference · A light jacket may be useful.';
-  return 'Atlas inference · A jacket is probably unnecessary based on temperature alone.';
+  if (wet) return 'Bring a rain layer.';
+  if (celsius <= 15) return 'A light jacket may be useful.';
+  return 'A jacket is probably unnecessary based on temperature alone.';
 }
 
 function sameSource(a: ExplorerAttribution, b: ExplorerAttribution): boolean {
@@ -42,10 +62,9 @@ function liveSource(
 }
 
 export function buildExplorerSurface(view: ExplorerView, create: boolean): A2uiMessage[] {
-  const children: string[] = ['explorer-title'];
-  const components: ComponentNode[] = [
-    { id: 'explorer-title', component: 'Text', variant: 'h4', text: 'Evidence' },
-  ];
+  const children: string[] = [];
+  const components: ComponentNode[] = [];
+  const isTerminal = TERMINAL.has(view.stage);
 
   if (view.dataMode === 'sample') {
     children.push('sample-disclosure');
@@ -57,49 +76,52 @@ export function buildExplorerSurface(view: ExplorerView, create: boolean): A2uiM
     });
   }
 
-  if (!TERMINAL.has(view.stage)) {
+  if (!isTerminal) {
     children.push('explorer-progress');
     components.push({
-      id: 'explorer-progress', component: 'ProgressStatus', state: 'running',
+      id: 'explorer-progress',
+      component: 'ProgressStatus',
+      state: 'running',
       label: view.narrative,
     });
   } else if (!view.candidates.length) {
     children.push('explorer-empty');
-    components.push({ id: 'explorer-empty', component: 'Text', variant: 'body', text: view.narrative });
-  }
-
-  if (view.candidates.length) {
-    children.push('constraint-label');
     components.push({
-      id: 'constraint-label',
+      id: 'explorer-empty',
       component: 'Text',
-      variant: 'caption',
-      text: `${view.travelMode} · ${view.maxTravelMinutes} min limit`,
+      variant: 'body',
+      text: view.recommendation ?? view.narrative,
     });
+  } else {
+    // Show the concise recommendation FIRST, above candidate places.
+    const recommendation = view.recommendation ?? buildExplorerFallbackAnswer(view);
+    if (recommendation) {
+      children.push('explorer-recommendation');
+      components.push({
+        id: 'explorer-recommendation',
+        component: 'Text',
+        variant: 'body',
+        text: recommendation,
+      });
+    }
   }
 
+  // Flatten card-in-card nesting: render each candidate column directly in root
+  // instead of wrapping PlaceCard in an extra Card border.
   for (const [index, candidate] of view.candidates.entries()) {
-    const cardId = `candidate-${index}-card`;
     const columnId = `candidate-${index}-column`;
     const placeCardId = `candidate-${index}-place`;
     const claimId = `candidate-${index}-claim`;
-    const status = candidate.routeStatus === 'pending'
-      ? 'checking route'
-      : candidate.eligible
-        ? 'inside limit'
-        : candidate.routeStatus === 'verified' ? 'outside limit' : 'route unavailable';
-    // PlaceCard first (photos/ratings via Maps UI Kit), then the route claim text.
     const cardChildren = [placeCardId, claimId];
-    children.push(cardId);
+    children.push(columnId);
     components.push(
-      { id: cardId, component: 'Card', child: columnId },
-      { id: columnId, component: 'Column', children: cardChildren, gap: 5 },
-      { id: placeCardId, component: 'PlaceCard', placeId: candidate.id },
+      { id: columnId, component: 'Column', align: 'stretch', children: cardChildren, gap: 6 },
+      { id: placeCardId, component: 'PlaceCard', placeId: candidate.id, title: candidate.label },
       {
         id: claimId,
         component: 'Text',
         variant: candidate.id === view.winnerId ? 'h5' : 'body',
-        text: `${candidate.rank ? `Rank ${candidate.rank} · ` : ''}${candidate.label} · ${minutes(candidate)} · ${status}`,
+        text: candidateClaimText(candidate, view),
       },
     );
 
@@ -122,7 +144,7 @@ export function buildExplorerSurface(view: ExplorerView, create: boolean): A2uiM
     const precip = view.weather.precipitationProbability == null ? '' : ` · ${view.weather.precipitationProbability}% precipitation`;
     components.push(
       { id: 'weather-card', component: 'Card', child: 'weather-column' },
-      { id: 'weather-column', component: 'Column', children: weatherChildren, gap: 5 },
+      { id: 'weather-column', component: 'Column', align: 'stretch', children: weatherChildren, gap: 5 },
       { id: 'weather-claim', component: 'Text', variant: 'body', text: `${view.weather.condition} · ${Math.round(view.weather.temperature.degrees)}${symbol}${precip}` },
     );
     if (view.dataMode === 'live') {
@@ -140,6 +162,7 @@ export function buildExplorerSurface(view: ExplorerView, create: boolean): A2uiM
     children.push('explorer-limitations');
     components.push({ id: 'explorer-limitations', component: 'Text', variant: 'caption', text: view.limitations.join(' ') });
   }
+
   const shortlistPlaceIds =
     view.dataMode === 'live'
       ? Array.from(
@@ -151,9 +174,6 @@ export function buildExplorerSurface(view: ExplorerView, create: boolean): A2uiM
         ).slice(0, MAX_SHORTLIST_PLACES)
       : [];
 
-  // The surface owns what comes next. The shell used to hardcode the
-  // counterfactual, so only the shell could decide it existed; now the presenter
-  // that knows a winner was found is the thing that offers the comparison.
   if (view.winnerId || shortlistPlaceIds.length >= 2) {
     const nextMode = view.travelMode === 'WALK' ? 'DRIVE' : 'WALK';
     const winner = view.winnerId
@@ -193,7 +213,8 @@ export function buildExplorerSurface(view: ExplorerView, create: boolean): A2uiM
       ],
     });
   }
-  components.unshift({ id: 'root', component: 'Column', children, gap: 8 });
+
+  components.unshift({ id: 'root', component: 'Column', align: 'stretch', children, gap: 10 });
   return [
     ...(create ? [{ version: 'v0.9', createSurface: { surfaceId: view.surfaceId, catalogId: ATLAS_CATALOG_ID } } as const] : []),
     { version: 'v0.9', updateComponents: { surfaceId: view.surfaceId, components } },

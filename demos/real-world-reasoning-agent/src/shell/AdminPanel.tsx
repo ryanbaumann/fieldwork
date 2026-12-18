@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { X, SlidersHorizontal, Download, Trash2, UploadCloud } from 'lucide-react';
 import { useAtlas, collectSanitizedDiagnostics, type ThinkingChoice } from '@/state/store';
 import { validateSanitized } from '@/diagnostics/telemetry';
+import { useModalFocusTrap } from '@/shell/useModalFocusTrap';
 
 type SendState = { kind: 'idle' | 'sending' | 'ok' | 'error'; msg?: string };
 
@@ -28,6 +29,10 @@ export function AdminPanel() {
   // browser unless the operator both checks this AND clicks Send.
   const [consent, setConsent] = useState(false);
   const [sendState, setSendState] = useState<SendState>({ kind: 'idle' });
+  const panelRef = useRef<HTMLDivElement>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+
+  useModalFocusTrap(open, panelRef, { initialFocusRef: closeBtnRef });
 
   // Export the bounded session diagnostics as SANITIZED JSON (structural
   // metadata only — no prompts, Maps content, ids, or coordinates leave the
@@ -80,28 +85,42 @@ export function AdminPanel() {
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && (e.key === 'A' || e.key === 'a')) {
         e.preventDefault();
         toggleAdmin();
+        return;
+      }
+      if (open && e.key === 'Escape') {
+        e.preventDefault();
+        setAdminOpen(false);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [toggleAdmin]);
+  }, [open, setAdminOpen, toggleAdmin]);
 
   if (!open) return null;
 
   const models = CHAT_MODELS.includes(chatModel) ? CHAT_MODELS : [chatModel, ...CHAT_MODELS];
 
   return (
-    <div className="glass admin-panel" role="dialog" aria-label="Admin: copilot model tuner">
+    <div
+      ref={panelRef}
+      tabIndex={-1}
+      className="glass admin-panel"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Admin: copilot model tuner"
+    >
       <div className="admin-panel__head">
         <SlidersHorizontal size={15} aria-hidden="true" />
         <span className="admin-panel__title">Agent routing</span>
         <button
+          ref={closeBtnRef}
+          type="button"
           onClick={() => setAdminOpen(false)}
           className="admin-panel__close"
           aria-label="Close admin panel"
           title="Close (Cmd/Ctrl+Shift+A)"
         >
-          <X size={15} />
+          <X size={15} aria-hidden="true" />
         </button>
       </div>
 

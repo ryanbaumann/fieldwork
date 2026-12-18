@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   VisualMode,
   AspectRatio,
@@ -6,14 +6,21 @@ import {
   InfographicAnalysis,
   HistoryItem,
 } from './types.ts';
-import { prepareInfographic, renderInfographic, RateLimitError, GeminiApiError } from './services/api.ts';
+import { prepareInfographic, renderInfographic, refineInfographic } from './services/api.ts';
+import {
+  createHistoryItem,
+  formatTruncatedText,
+  getModeLabel,
+  isAbortError,
+  isRateLimitOrQuotaError,
+} from './utils/studio.ts';
 import { Header } from './components/Header.tsx';
 import { GeminiKeyDialog } from './components/GeminiKeyDialog.tsx';
 import { TopicInput } from './components/TopicInput.tsx';
-import { ResearchPlanView } from './components/ResearchPlanView.tsx';
+import { ResearchPlanView, PaletteSwatches } from './components/ResearchPlanView.tsx';
 import { ResultView } from './components/ResultView.tsx';
 import { RefineSection } from './components/RefineSection.tsx';
-import { AlertCircle, History, Sparkles } from 'lucide-react';
+import { AlertCircle, Check, ChevronDown, History, Loader2, Wand2 } from 'lucide-react';
 
 export const App: React.FC = () => {
   const [apiKey, setApiKey] = useState<string | null>(null);
@@ -26,9 +33,10 @@ export const App: React.FC = () => {
   const [instructions, setInstructions] = useState('');
 
   // Workflow states
-  const [step, setStep] = useState<1 | 2 | 3>(1);
   const [isPlanning, setIsPlanning] = useState(false);
   const [isRendering, setIsRendering] = useState(false);
+  const [isRefining, setIsRefining] = useState(false);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const [currentAnalysis, setCurrentAnalysis] = useState<InfographicAnalysis | null>(null);
@@ -39,88 +47,137 @@ export const App: React.FC = () => {
   // Session history
   const [history, setHistory] = useState<HistoryItem[]>([]);
 
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const outputColRef = useRef<HTMLDivElement>(null);
+
+  const isBusy = isPlanning || isRendering || isRefining;
+
+  useEffect(() => {
+    if (!isBusy) return;
+
+    setElapsedSeconds(0);
+    const interval = window.setInterval(() => {
+      setElapsedSeconds((prev) => prev + 1);
+    }, 1000);
+
+    return () => window.clearInterval(interval);
+  }, [isBusy]);
+
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, []);
+
+  const scrollOutputIntoViewOnMobile = () => {
+    if (typeof window === 'undefined' || window.innerWidth >= 1024) return;
+    const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    outputColRef.current?.scrollIntoView({
+      behavior: prefersReducedMotion ? 'auto' : 'smooth',
+      block: 'start',
+    });
+  };
+
+  const handleCancel = () => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+  };
+
+  const handleApiError = (err: unknown, fallbackMessage: string) => {
+    if (isAbortError(err)) {
+      return;
+    }
+    if (isRateLimitOrQuotaError(err)) {
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Daily allowance reached. Connect your Gemini API key to continue.';
+      setErrorMessage(msg);
+      setIsKeyDialogOpen(true);
+    } else if (err instanceof Error) {
+      setErrorMessage(err.message);
+    } else {
+      setErrorMessage(fallbackMessage);
+    }
+  };
+
   const handleGenerate = async () => {
-    if (!topic.trim()) return;
+    const trimmedTopic = topic.trim();
+    if (!trimmedTopic || isBusy) return;
+
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
 
     setErrorMessage(null);
+    setCurrentAnalysis(null);
+    setCurrentPrompt(null);
+    setCurrentImage(null);
     setIsPlanning(true);
-    setStep(2);
+    scrollOutputIntoViewOnMobile();
 
     try {
-      // Step 1: Research & Plan with Gemini Helium
+      // Stage 1: Plan layout & synthesized prompt
       const planRes = await prepareInfographic({
-        topic: topic.trim(),
+        topic: trimmedTopic,
         mode,
         aspect,
         instructions: instructions.trim() || undefined,
         apiKey,
+        signal: controller.signal,
       });
 
       setCurrentAnalysis(planRes.analysis);
       setCurrentPrompt(planRes.prompt);
       setIsPlanning(false);
 
-      // Step 2: Render with Gemini Image Model
+      // Stage 2: Render image while showing live Stage 1 plan preview
       setIsRendering(true);
-      setStep(3);
-
       const renderRes = await renderInfographic({
         prompt: planRes.prompt,
         mode,
         aspect,
         imageModel,
         apiKey,
+        signal: controller.signal,
       });
 
       setCurrentImage(renderRes.image);
       setCurrentRenderModel(renderRes.model);
 
-      const newItem: HistoryItem = {
-        id: `info-${Date.now()}`,
-        timestamp: Date.now(),
-        topic: topic.trim(),
+      const newItem = createHistoryItem({
+        topic: trimmedTopic,
         mode,
         aspect,
         prompt: planRes.prompt,
         analysis: planRes.analysis,
         imageUrl: renderRes.image,
         model: renderRes.model,
-      };
+      });
       setHistory((prev) => [newItem, ...prev]);
     } catch (err) {
-      if (
-        err instanceof RateLimitError ||
-        (err instanceof GeminiApiError &&
-          (err.statusCode === 429 ||
-            err.statusCode === 503 ||
-            err.code === 'FREE_TIER_UNAVAILABLE' ||
-            err.code === 'FREE_TIER_EXHAUSTED' ||
-            err.code === 'RATE_LIMITED' ||
-            err.code === 'GEMINI_QUOTA_EXHAUSTED'))
-      ) {
-        setErrorMessage(err.message || 'Free hosted tier rate limit reached. Connect your Gemini API key to continue.');
-        // Automatically open the BYOK dialog as per requirements
-        setIsKeyDialogOpen(true);
-      } else if (err instanceof Error) {
-        setErrorMessage(err.message);
-      } else {
-        setErrorMessage('An unexpected error occurred while generating the infographic.');
-      }
-      setStep(1);
+      handleApiError(err, 'An unexpected error occurred while generating the infographic.');
     } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
       setIsPlanning(false);
       setIsRendering(false);
     }
   };
 
   const handleRefine = async (instruction: string) => {
-    if (!currentImage || !currentPrompt) return;
+    if (!currentImage || !currentPrompt || isBusy) return;
+
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
 
     setErrorMessage(null);
-    setIsRendering(true);
+    setIsRefining(true);
 
     try {
-      const renderRes = await renderInfographic({
+      const renderRes = await refineInfographic({
         prompt: currentPrompt,
         mode,
         aspect,
@@ -128,47 +185,36 @@ export const App: React.FC = () => {
         previousImageBase64: currentImage,
         editInstruction: instruction,
         apiKey,
+        signal: controller.signal,
       });
 
       setCurrentImage(renderRes.image);
       setCurrentRenderModel(renderRes.model);
 
-      const refinedItem: HistoryItem = {
-        id: `info-${Date.now()}`,
-        timestamp: Date.now(),
-        topic: `${topic} (Refined: ${instruction})`,
+      const refinedItem = createHistoryItem({
+        topic: topic.trim() || currentAnalysis?.title || 'Infographic',
+        refinementNote: instruction,
         mode,
         aspect,
         prompt: currentPrompt,
         analysis: currentAnalysis || {},
         imageUrl: renderRes.image,
         model: renderRes.model,
-      };
+      });
       setHistory((prev) => [refinedItem, ...prev]);
     } catch (err) {
-      if (
-        err instanceof RateLimitError ||
-        (err instanceof GeminiApiError &&
-          (err.statusCode === 429 ||
-            err.statusCode === 503 ||
-            err.code === 'FREE_TIER_UNAVAILABLE' ||
-            err.code === 'FREE_TIER_EXHAUSTED' ||
-            err.code === 'RATE_LIMITED' ||
-            err.code === 'GEMINI_QUOTA_EXHAUSTED'))
-      ) {
-        setErrorMessage(err.message || 'Rate limit reached. Connect your Gemini API key.');
-        setIsKeyDialogOpen(true);
-      } else if (err instanceof Error) {
-        setErrorMessage(err.message);
-      } else {
-        setErrorMessage('Failed to refine infographic.');
-      }
+      handleApiError(err, 'Failed to refine infographic.');
     } finally {
-      setIsRendering(false);
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
+      setIsRefining(false);
     }
   };
 
   const handleSelectHistory = (item: HistoryItem) => {
+    if (isBusy) return;
+    setErrorMessage(null);
     setTopic(item.topic);
     setMode(item.mode);
     setAspect(item.aspect);
@@ -176,20 +222,26 @@ export const App: React.FC = () => {
     setCurrentAnalysis(item.analysis);
     setCurrentImage(item.imageUrl);
     setCurrentRenderModel(item.model);
-    setStep(3);
+    scrollOutputIntoViewOnMobile();
   };
+
+  const isGenerating = isPlanning || isRendering;
 
   return (
     <div className="app-container">
+      <a href="#main-content" className="skip-link">
+        Skip to content
+      </a>
+
       <Header apiKey={apiKey} onOpenKeyDialog={() => setIsKeyDialogOpen(true)} />
 
-      <main className="main-content">
+      <main id="main-content" className="main-content" tabIndex={-1}>
         {errorMessage && (
           <div className="alert-banner error" role="alert">
             <div>
-              <div className="alert-title" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <AlertCircle size={16} />
-                <span>Notice</span>
+              <div className="alert-title">
+                <AlertCircle size={16} aria-hidden="true" />
+                <span>Error</span>
               </div>
               <div className="alert-body">{errorMessage}</div>
             </div>
@@ -199,29 +251,14 @@ export const App: React.FC = () => {
                 className="alert-action-btn"
                 onClick={() => setIsKeyDialogOpen(true)}
               >
-                Add Your API Key
+                Add API key
               </button>
             )}
           </div>
         )}
 
-        <div className="stepper-container">
-          <div className={`step-item ${step >= 1 ? (step === 1 ? 'active' : 'complete') : ''}`}>
-            <span className="step-number">1</span>
-            <span>Configure & Topic</span>
-          </div>
-          <div className={`step-item ${step >= 2 ? (step === 2 ? 'active' : 'complete') : ''}`}>
-            <span className="step-number">2</span>
-            <span>Gemini Helium Research</span>
-          </div>
-          <div className={`step-item ${step === 3 ? 'complete' : ''}`}>
-            <span className="step-number">3</span>
-            <span>Rendered Infographic</span>
-          </div>
-        </div>
-
         <div className="studio-grid">
-          <div>
+          <div className="studio-input-col">
             <TopicInput
               topic={topic}
               setTopic={setTopic}
@@ -234,60 +271,101 @@ export const App: React.FC = () => {
               instructions={instructions}
               setInstructions={setInstructions}
               onSubmit={handleGenerate}
-              isLoading={isPlanning || isRendering}
+              isLoading={isBusy}
             />
-
-            {history.length > 0 && (
-              <div className="panel-card" style={{ marginTop: '1.5rem' }}>
-                <div className="panel-title" style={{ fontSize: '0.875rem' }}>
-                  <History size={15} />
-                  <span>Session History ({history.length})</span>
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                  {history.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className="mode-btn"
-                      onClick={() => handleSelectHistory(item)}
-                      style={{ width: '100%' }}
-                    >
-                      <span className="mode-name">{item.topic.slice(0, 48)}...</span>
-                      <span className="mode-desc">{new Date(item.timestamp).toLocaleTimeString()} • {item.mode} • {item.aspect}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
           </div>
 
-          <div>
-            {isPlanning && (
-              <div className="panel-card loading-box">
-                <div className="spinner" />
-                <h3 style={{ fontSize: '1rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-                  Synthesizing Visual Knowledge
-                </h3>
-                <p style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)', marginTop: '0.35rem', maxWidth: '380px' }}>
-                  Gemini Helium is analyzing data points, structuring layout hierarchy, and crafting the exact spatial prompt...
-                </p>
-              </div>
+          <div className="studio-output-col" ref={outputColRef}>
+            {isGenerating && (
+              <section className="panel-card progress-card" role="status" aria-live="polite">
+                <div className="progress-header">
+                  <div className="progress-heading-group">
+                    <Loader2 size={18} className="icon-spin accent-icon" aria-hidden="true" />
+                    <div>
+                      <h2 className="progress-title">
+                        {isPlanning ? 'Planning layout…' : 'Rendering infographic…'}
+                      </h2>
+                      <p className="progress-subtitle">
+                        {isPlanning
+                          ? 'Structuring sections, takeaways, and color palette.'
+                          : 'Drawing typography, charts, and visual hierarchy.'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="progress-controls">
+                    <span className="elapsed-badge">{elapsedSeconds}s</span>
+                    <button type="button" className="btn-secondary" onClick={handleCancel}>
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+
+                <ol className="stage-list">
+                  <li className={`stage-item ${isPlanning ? 'active' : 'complete'}`}>
+                    <span className="stage-marker" aria-hidden="true">
+                      {isPlanning ? '1' : <Check size={12} />}
+                    </span>
+                    <span>Stage 1: Plan layout &amp; prompt</span>
+                  </li>
+                  <li className={`stage-item ${isRendering ? 'active' : ''}`}>
+                    <span className="stage-marker" aria-hidden="true">2</span>
+                    <span>Stage 2: Render infographic</span>
+                  </li>
+                </ol>
+
+                {isRendering && currentAnalysis && (
+                  <div className="live-plan-preview">
+                    <div className="live-plan-eyebrow">Stage 1 plan ready</div>
+                    {currentAnalysis.title && (
+                      <h3 className="analysis-title">{currentAnalysis.title}</h3>
+                    )}
+                    {currentAnalysis.subtitle && (
+                      <p className="analysis-subtitle">{currentAnalysis.subtitle}</p>
+                    )}
+                    {(typeof currentAnalysis.dataPointsCount === 'number' ||
+                      typeof currentAnalysis.sectionsCount === 'number') && (
+                      <div className="analysis-stat-row">
+                        {typeof currentAnalysis.dataPointsCount === 'number' && (
+                          <div className="analysis-stat">
+                            <span className="stat-val">{currentAnalysis.dataPointsCount}</span>
+                            <span className="stat-label">Data points</span>
+                          </div>
+                        )}
+                        {typeof currentAnalysis.sectionsCount === 'number' && (
+                          <div className="analysis-stat">
+                            <span className="stat-val">{currentAnalysis.sectionsCount}</span>
+                            <span className="stat-label">Layout sections</span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    {Array.isArray(currentAnalysis.brandColors) &&
+                      currentAnalysis.brandColors.length > 0 && (
+                        <PaletteSwatches colors={currentAnalysis.brandColors} />
+                      )}
+                  </div>
+                )}
+              </section>
             )}
 
-            {isRendering && (
-              <div className="panel-card loading-box">
-                <div className="spinner" />
-                <h3 style={{ fontSize: '1rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-                  Rendering Professional Infographic
-                </h3>
-                <p style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)', marginTop: '0.35rem', maxWidth: '380px' }}>
-                  {imageModel === 'gemini-3.1-flash-lite-image' ? 'Nano Banana 2 Lite' : 'Nano Banana 2.1'} is painting high-density typography, charts, and graphics...
-                </p>
-              </div>
-            )}
+            {!isGenerating && currentImage && (
+              <div className="output-stack">
+                {isRefining && (
+                  <div className="refining-banner" role="status" aria-live="polite">
+                    <div className="refining-banner-text">
+                      <Loader2 size={16} className="icon-spin accent-icon" aria-hidden="true" />
+                      <span>Refining…</span>
+                    </div>
+                    <div className="progress-controls">
+                      <span className="elapsed-badge">{elapsedSeconds}s</span>
+                      <button type="button" className="btn-secondary" onClick={handleCancel}>
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
 
-            {!isPlanning && !isRendering && currentImage && (
-              <>
                 <ResultView
                   imageUrl={currentImage}
                   topic={topic}
@@ -296,30 +374,101 @@ export const App: React.FC = () => {
                   model={currentRenderModel}
                 />
 
+                <RefineSection onRefine={handleRefine} isRefining={isRefining} />
+
                 {currentAnalysis && currentPrompt && (
-                  <div style={{ marginTop: '1.5rem' }}>
-                    <ResearchPlanView analysis={currentAnalysis} prompt={currentPrompt} />
-                  </div>
+                  <details className="plan-disclosure">
+                    <summary className="plan-disclosure-summary">
+                      <span>Plan &amp; prompt</span>
+                      <ChevronDown size={16} className="options-chevron" aria-hidden="true" />
+                    </summary>
+                    <div className="plan-disclosure-body">
+                      <ResearchPlanView analysis={currentAnalysis} prompt={currentPrompt} />
+                    </div>
+                  </details>
                 )}
-
-                <RefineSection onRefine={handleRefine} isRefining={isRendering} />
-              </>
-            )}
-
-            {!isPlanning && !isRendering && !currentImage && (
-              <div className="panel-card" style={{ textAlign: 'center', padding: '3.5rem 1.5rem' }}>
-                <Sparkles size={32} color="#3b82f6" aria-hidden="true" style={{ margin: '0 auto 1rem', opacity: 0.8 }} />
-                <h3 style={{ fontSize: '1.125rem', fontWeight: 600, marginBottom: '0.5rem' }}>
-                  No infographic yet
-                </h3>
-                <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', maxWidth: '420px', margin: '0 auto' }}>
-                  Paste a topic or some raw text on the left. Gemini Helium researches it and plans the layout, then Nano Banana 2.1 or 2 Lite draws it.
-                </p>
               </div>
             )}
+
+            {!isGenerating && !currentImage && (
+              <section className="panel-card empty-state-card" aria-label="Studio output">
+                <h2 className="empty-state-title">Pick a starter or paste notes, then generate.</h2>
+                <p className="empty-state-lead">
+                  The two-stage agent turns raw text or a topic into a structured infographic you can refine without starting over.
+                </p>
+                <ol className="empty-state-beats">
+                  <li className="empty-state-beat">
+                    <span className="empty-state-num">1.</span>
+                    <span>Structured layout plan with title, section count, and hex color palette</span>
+                  </li>
+                  <li className="empty-state-beat">
+                    <span className="empty-state-num">2.</span>
+                    <span>High-density PNG rendered at your chosen aspect ratio</span>
+                  </li>
+                  <li className="empty-state-beat">
+                    <span className="empty-state-num">3.</span>
+                    <span>Iterative visual edits layered on top of the current result</span>
+                  </li>
+                </ol>
+              </section>
+            )}
           </div>
+
+          {history.length > 0 && (
+            <section className="studio-history-col panel-card" aria-labelledby="history-heading">
+              <h2 id="history-heading" className="panel-title panel-title-sm">
+                <History size={15} aria-hidden="true" />
+                <span>Session history ({history.length})</span>
+              </h2>
+              <div className="history-list">
+                {history.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="mode-btn history-item-btn"
+                    onClick={() => handleSelectHistory(item)}
+                    disabled={isBusy}
+                  >
+                    <span className="mode-name">{formatTruncatedText(item.topic, 48)}</span>
+                    {item.refinementNote && (
+                      <span className="history-note">
+                        Refined: {formatTruncatedText(item.refinementNote, 48)}
+                      </span>
+                    )}
+                    <span className="mode-desc">
+                      {new Date(item.timestamp).toLocaleTimeString()} · {getModeLabel(item.mode)} · {item.aspect}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
       </main>
+
+      <div className="mobile-generate-bar">
+        {isBusy ? (
+          <>
+            <button type="button" className="btn-primary" disabled>
+              <Loader2 size={16} className="icon-spin" aria-hidden="true" />
+              <span>{isRefining ? 'Refining…' : 'Generating…'}</span>
+            </button>
+            <button type="button" className="btn-secondary" onClick={handleCancel}>
+              Cancel
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={handleGenerate}
+            disabled={!topic.trim()}
+          >
+            <Wand2 size={16} aria-hidden="true" />
+            <span>Generate</span>
+          </button>
+        )}
+      </div>
 
       <GeminiKeyDialog
         open={isKeyDialogOpen}

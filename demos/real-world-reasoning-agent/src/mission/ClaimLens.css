@@ -46,7 +46,7 @@
   align-items: center;
   gap: 0.75rem;
   padding: 1rem 1rem 0.75rem;
-  border-bottom: 1px solid var(--glass-border);
+  border-bottom: 1px solid var(--glass-line);
 }
 
 .claim-lens__title {
@@ -83,7 +83,7 @@
 }
 
 .claim-lens__source--live {
-  background: var(--accent-bg);
+  background: var(--accent-soft);
   color: var(--accent);
 }
 
@@ -109,6 +109,13 @@
   opacity: 1;
 }
 
+.claim-lens__close:focus-visible {
+  outline: 2px solid var(--brand-b);
+  outline-offset: 2px;
+  border-radius: 8px;
+  opacity: 1;
+}
+
 .claim-lens__body {
   flex: 1;
   overflow-y: auto;
@@ -130,10 +137,10 @@
   gap: 0.25rem;
 }
 
-.claim-lens__metric label {
+.claim-lens__metric-label {
   font-size: 0.75rem;
   font-weight: 500;
-  opacity: 0.7;
+  color: var(--text-dim);
   text-transform: uppercase;
   letter-spacing: 0.03em;
 }
@@ -166,7 +173,7 @@
   gap: 0.5rem;
 }
 
-.claim-lens__factor label {
+.claim-lens__factor-label {
   font-size: 0.8125rem;
   font-weight: 500;
   text-transform: capitalize;
@@ -175,7 +182,7 @@
 .claim-lens__factor-bar {
   position: relative;
   height: 0.5rem;
-  background: var(--glass-border);
+  background: var(--glass-line);
   border-radius: 0.25rem;
   overflow: hidden;
 }
@@ -260,6 +267,15 @@
 
 .claim-lens__ui-kit-host {
   margin-top: 0.5rem;
+  border-radius: 12px;
+  overflow: hidden;
+  color-scheme: dark;
+  --gmp-mat-color-surface: rgba(14, 18, 27, 0.96);
+  --gmp-mat-color-on-surface: var(--text);
+  --gmp-mat-color-on-surface-variant: var(--text-dim);
+  --gmp-mat-color-primary: var(--accent);
+  --gmp-mat-color-outline-variant: var(--glass-line);
+  --gmp-mat-font-family: var(--font-ui);
 }
 
 .claim-lens__ui-kit {
@@ -269,7 +285,7 @@
 
 .claim-lens__footer {
   padding: 1rem;
-  border-top: 1px solid var(--glass-border);
+  border-top: 1px solid var(--glass-line);
 }
 
 .claim-lens__approve {
@@ -278,12 +294,13 @@
   align-items: center;
   justify-content: center;
   width: 100%;
-  padding: 0.75rem 1rem;
-  background: var(--accent);
-  color: var(--bg);
+  min-height: 44px;
+  padding: 0.625rem 1rem;
+  background: var(--brand-accent);
+  color: var(--brand-ink);
   font-weight: 600;
   font-size: 0.875rem;
-  border-radius: 0.375rem;
+  border-radius: 8px;
   cursor: pointer;
   transition: opacity 0.15s ease;
 }
@@ -294,4 +311,9 @@
 
 .claim-lens__approve:active {
   opacity: 0.8;
+}
+
+.claim-lens__approve:focus-visible {
+  outline: 2px solid var(--brand-b);
+  outline-offset: 2px;
 }

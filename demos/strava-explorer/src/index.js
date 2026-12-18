@@ -5,6 +5,13 @@ import * as gmp from './gmp.js';
 import { readUrlState as readUrlStateImpl, buildUrlParams } from './urlState.js';
 import { demoActivities } from './demoData.js';
 import {
+    CAMERA_PRESETS,
+    shouldIgnoreGlobalSpaceKey,
+    resolveInitialDemoRouteId,
+    formatCameraLength,
+    matchingCameraPreset
+} from './uiHelpers.js';
+import {
     playFollowCamera,
     pauseFollowCamera,
     stopFollowCamera,
@@ -19,31 +26,35 @@ import {
 } from './followCamera.js';
 import { debug, warn, error } from './log.js';
 import { toLatLngLiteral } from './latlng.js';
-import { haversineKm, calculateElevationLoss } from './geo.js';
-import { formatDistance, formatElevation, formatSpeed, formatDuration, MILES_PER_KM, FEET_PER_METER } from './units.js';
-import { normalizeSportType, sportEmoji } from './activityIcons.js';
+import { haversineKm } from './geo.js';
+import { formatDistance, formatElevation, formatDuration, MILES_PER_KM, FEET_PER_METER } from './units.js';
+import { normalizeSportType } from './activityIcons.js';
+import { athleteAvatarUrl } from './photoUrl.js';
 
 installAnalytics(import.meta.env.VITE_ANALYTICS_MEASUREMENT_ID);
 
-// --- Module-Level Variables ---
-let currentActivityId = null; // Keep track of the currently displayed activity ID
-let currentRouteCoords = null; // Store the LatLng array for the current route
-let currentActivityElevations = []; // Stores array of { distanceKm, elevationM, lat, lng } objects
+// --- Module-Level State ---
+let currentActivityId = null;
+let currentRouteCoords = null;
+let currentActivityElevations = [];
 let demoMode = false;
 
-// Dynamic state variables (D4/D5)
-let allActivities = []; // Caches activities fetched from API/demo
-let selectedSportFilter = 'all'; // 'all', 'ride', 'run', 'hike'
-let useImperial = true; // Metric / Imperial unit preference
-let currentActivityData = null; // Caches full activity metadata
-let currentStreams = null; // Caches altitude, distance, latlng streams
+let allActivities = [];
+let selectedSportFilter = 'all';
+let useImperial = true;
+let currentActivityData = null;
 let theaterModeActive = false;
 let keyboardModalOpen = false;
-let currentSheetState = 'half'; // 'peek', 'half', 'full'
+let lastFocusedBeforeModal = null;
+let currentSheetState = 'peek';
+let initialUrlCameraOverrides = null;
 
 // --- DOM Element References ---
-let cameraStatusEl, fitRouteButton, flyStartButton, flyFinishButton, orbitRouteButton;
-let mapHost, loadingIndicator, loadingText, errorMessageDiv, statsContainer, activityNameEl, activityDistEl, activityTimeEl, activityElevEl, activityAvgSpeedEl, activityMaxSpeedEl, activityTotalLossEl, selectList, activityFilterDiv, startDateInput, endDateInput, activityCountInput, fetchFilteredButton, footerAthleteInfo, footerProfileImg, footerProfileName, logoutButton, stravaConnectButton, stravaAuthDiv, demoButton;
+let cameraStatusEl, fitRouteButton, orbitRouteButton;
+let mapHost, loadingIndicator, loadingText, errorMessageDiv, statsContainer, activityNameEl, activityDistEl, activityTimeEl, activityElevEl;
+let selectList, activityFilterDiv, demoRouteBar, startDateInput, endDateInput, activityCountInput, fetchFilteredButton;
+let athleteBar, footerAthleteInfo, footerProfileImg, footerProfileName, logoutButton, stravaConnectButton, sidebarFooter;
+let shareHud;
 
 // Tour Player DOM elements
 let tourScrubber, tourPlayBtn, tourStopBtn, playIcon, pauseIcon, tourDistanceElapsed, tourDistanceTotal;
@@ -52,31 +63,38 @@ let tourHeightSlider, tourHeightValue, tourRangeSlider, tourRangeValue, tourTilt
 // Elevation Profile DOM elements
 let elevationProfileContainer, elevationPlaceholder, elevationSvg, elevationHoverLine, elevationProgressLine, elevationHoverDot, elevationTooltip;
 
-// Interactive UI elements (D3/D4/D5)
-let unitToggleMetricBtn, unitToggleImperialBtn, activitySearchInput, sportChipsContainer, theaterToggleBtn, theaterPill, theaterExpandBtn, theaterPlayBtn, theaterStopBtn, theaterReadout, theaterPlayIcon, theaterPauseIcon;
+// Interactive UI elements
+let unitToggleMetricBtn, unitToggleImperialBtn, activitySearchInput, sportChipsContainer;
+let theaterToggleBtn, theaterPill, theaterExpandBtn, theaterPlayBtn, theaterStopBtn, theaterReadout, theaterPlayIcon, theaterPauseIcon;
+let openShortcutsBtn, closeShortcutsBtn;
 
 // --- Utility Functions ---
-function showLoading(isLoading, text = "Loading...") {
+function showLoading(isLoading, text = 'Loading...') {
     if (!loadingIndicator || !loadingText) return;
     loadingText.textContent = text;
     loadingIndicator.style.display = isLoading ? 'flex' : 'none';
-    if (isLoading) showError(''); // Clear errors when loading starts
-    const isList = text.includes("activities") && !text.includes("details") && !text.includes("Processing");
-    toggleSkeletons(isLoading, isList);
+    if (isLoading) showError('');
+    const isList = text.includes('activities') && !text.includes('details') && !text.includes('Processing');
+    toggleListSkeleton(isLoading && isList);
 }
 
 function showError(message) {
     if (!errorMessageDiv) return;
-    
-    // Check if Strava 429 limit exceeded (D7)
+
     if (message && (message.includes('429') || message.includes('Rate Limit') || message.includes('rate limit'))) {
-        showToast("Strava rate limit reached — try again in ~15 min", "error", 6000);
-        message = "Strava rate limit reached. Please wait ~15 minutes before making another request.";
+        showToast('Strava rate limit reached. Try again in ~15 min.', 'error', 6000);
+        message = 'Strava rate limit reached. Please wait ~15 minutes before making another request.';
     }
-    
+
     errorMessageDiv.textContent = message || '';
     errorMessageDiv.style.display = message ? 'block' : 'none';
-    if (message) showLoading(false); // Hide loading if error occurs
+    if (message) showLoading(false);
+}
+
+function toggleListSkeleton(show) {
+    if (show && selectList) {
+        selectList.innerHTML = '<option disabled selected>Loading activities...</option>';
+    }
 }
 
 function readUrlState() {
@@ -88,20 +106,20 @@ function updateUrlState() {
     try {
         settings = getTourSettings();
     } catch (e) {
-        warn("Could not read tour settings for URL state:", e);
+        warn('Could not read tour settings for URL state:', e);
     }
 
     const state = {
-        startDate: startDateInput?.value || null,
-        endDate: endDateInput?.value || null,
-        count: activityCountInput?.value ? parseInt(activityCountInput.value, 10) : null,
+        startDate: !demoMode && startDateInput?.value ? startDateInput.value : null,
+        endDate: !demoMode && endDateInput?.value ? endDateInput.value : null,
+        count: !demoMode && activityCountInput?.value ? parseInt(activityCountInput.value, 10) : null,
         activityId: currentActivityId,
         cameraHeight: settings?.height,
         cameraRange: settings?.range,
         cameraTilt: settings?.tilt,
         cameraSmoothness: settings?.smoothness,
         cameraSpeed: followCameraSpeedSlider ? parseFloat(followCameraSpeedSlider.value) : null,
-        units: useImperial ? 'imperial' : 'metric' // D5: URL state unit sync
+        units: useImperial ? 'imperial' : 'metric'
     };
 
     const queryString = buildUrlParams(state, window.location.search);
@@ -109,214 +127,236 @@ function updateUrlState() {
     window.history.replaceState({}, document.title, newUrl);
 }
 
-// --- Toast Notification System - D7 ---
+function updateShareHudVisibility() {
+    if (!shareHud) return;
+    const hasRoute = Boolean(currentActivityData || currentRouteCoords);
+    if (hasRoute && !theaterModeActive) {
+        shareHud.classList.remove('hidden');
+    } else {
+        shareHud.classList.add('hidden');
+    }
+}
+
+function updateFooterVisibility() {
+    if (!sidebarFooter) return;
+    const linksRow = document.getElementById('footer-links-row');
+    const hasVisibleAthlete = athleteBar && !athleteBar.classList.contains('hidden');
+    const hasVisibleLinks = linksRow && !linksRow.classList.contains('hidden');
+    sidebarFooter.classList.toggle('hidden', !hasVisibleAthlete && !hasVisibleLinks);
+}
+
+// --- Toast Notification System ---
 function showToast(message, type = 'info', duration = 4000) {
     const container = document.getElementById('toast-container');
     if (!container) return;
-    
+
     const toast = document.createElement('div');
-    toast.className = `pointer-events-auto flex items-center justify-between p-3.5 rounded-xl shadow-lg border text-xs font-semibold premium-glass backdrop-blur-md transition-all duration-300 translate-y-2 opacity-0`;
-    
+    toast.className = 'pointer-events-auto flex items-center justify-between p-3 rounded-xl border text-xs font-semibold panel-surface transition-all duration-300 translate-y-2 opacity-0';
+
     let icon = '';
     if (type === 'error') {
-        toast.classList.add('border-red-500/30', 'text-red-200');
+        toast.classList.add('border-red-500/40', 'text-red-200');
         icon = `
-            <svg class="w-4 h-4 text-red-400 mr-2 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <svg aria-hidden="true" class="w-4 h-4 text-red-400 mr-2 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
             </svg>
         `;
     } else if (type === 'success') {
-        toast.classList.add('border-emerald-500/30', 'text-emerald-200');
+        toast.classList.add('border-emerald-500/40', 'text-emerald-200');
         icon = `
-            <svg class="w-4 h-4 text-emerald-400 mr-2 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <svg aria-hidden="true" class="w-4 h-4 text-emerald-400 mr-2 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
             </svg>
         `;
     } else {
-        toast.classList.add('border-indigo-500/30', 'text-indigo-200');
+        toast.classList.add('border-blue-500/40', 'text-blue-200');
         icon = `
-            <svg class="w-4 h-4 text-indigo-400 mr-2 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <svg aria-hidden="true" class="w-4 h-4 text-blue-300 mr-2 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
             </svg>
         `;
     }
-    
+
     toast.innerHTML = `
-        <div class="flex items-center">
+        <div class="flex items-center min-w-0">
             ${icon}
             <span class="toast-message"></span>
         </div>
-        <button class="ml-4 text-gray-400 hover:text-white focus:outline-none p-1 rounded-md" aria-label="Close">
-            <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <button type="button" class="ml-3 text-slate-300 hover:text-white p-1 rounded-md min-h-[44px] min-w-[44px] flex items-center justify-center flex-shrink-0" aria-label="Close notification">
+            <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
             </svg>
         </button>
     `;
     toast.querySelector('.toast-message').textContent = String(message ?? '');
-    
+
     container.appendChild(toast);
-    
-    // Animate in
+
     window.requestAnimationFrame(() => {
         toast.classList.remove('translate-y-2', 'opacity-0');
         toast.classList.add('translate-y-0', 'opacity-100');
     });
-    
+
     const closeToast = () => {
         toast.classList.remove('translate-y-0', 'opacity-100');
         toast.classList.add('translate-y-2', 'opacity-0');
         toast.addEventListener('transitionend', () => {
             toast.remove();
         }, { once: true });
+        setTimeout(() => {
+            if (toast.parentNode) toast.remove();
+        }, 350);
     };
-    
+
     toast.querySelector('button').addEventListener('click', closeToast);
-    
+
     if (duration > 0) {
         setTimeout(closeToast, duration);
     }
 }
 
-// --- Skeleton Loading Screens - D7 ---
-function toggleSkeletons(isLoading, isList = false) {
-    const statsCards = document.querySelectorAll('.stat-card');
-    
-    if (isLoading) {
-        statsCards.forEach(card => {
-            const valEl = card.querySelector('.value');
-            if (valEl) {
-                if (!valEl.dataset.originalText) {
-                    valEl.dataset.originalText = valEl.textContent;
-                }
-                valEl.innerHTML = '<span class="inline-block w-12 h-4 rounded skeleton-shimmer"></span>';
-            }
-        });
-        
-        if (isList && selectList) {
-            selectList.innerHTML = '<option disabled selected>Loading activities...</option>';
-        }
-    } else {
-        statsCards.forEach(card => {
-            const valEl = card.querySelector('.value');
-            if (valEl && valEl.dataset.originalText) {
-                valEl.textContent = valEl.dataset.originalText;
-                delete valEl.dataset.originalText;
-            }
-        });
-    }
-}
-
-// --- Share Button (with navigator.share fallback) - D8 ---
+// --- Share Button ---
 function setupShareButton() {
+    shareHud = document.getElementById('share-hud');
     const shareUrlButton = document.getElementById('share-url-button');
     const shareTooltip = document.getElementById('share-tooltip');
-    if (shareUrlButton && shareTooltip) {
-        shareUrlButton.addEventListener('click', async () => {
-            updateUrlState();
-            const url = window.location.href;
-            
-            const shareData = {
-                title: '3D Strava Explorer',
-                text: 'Check out my 3D activity tour!',
-                url: url
-            };
-            
-            if (navigator.share && navigator.canShare && navigator.canShare(shareData)) {
-                try {
-                    await navigator.share(shareData);
-                    showToast("Tour shared successfully!", "success");
-                } catch (err) {
-                    if (err.name !== 'AbortError') {
-                        error("Error calling navigator.share:", err);
-                        fallbackShare(url);
-                    }
-                }
-            } else {
-                fallbackShare(url);
-            }
-        });
-    }
-    
-    function fallbackShare(url) {
+    if (!shareUrlButton || !shareTooltip) return;
+
+    const showCopiedFeedback = () => {
+        showToast('Link copied to clipboard.', 'success');
+        shareTooltip.classList.remove('opacity-0');
+        shareTooltip.classList.add('opacity-100');
+        setTimeout(() => {
+            shareTooltip.classList.remove('opacity-100');
+            shareTooltip.classList.add('opacity-0');
+        }, 2000);
+    };
+
+    const fallbackShare = (url) => {
         if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(url).then(() => {
-                showToast("Link copied to clipboard!", "success");
-                if (shareTooltip) {
-                    shareTooltip.classList.remove('opacity-0');
-                    shareTooltip.classList.add('opacity-100');
-                    setTimeout(() => {
-                        shareTooltip.classList.remove('opacity-100');
-                        shareTooltip.classList.add('opacity-0');
-                    }, 2000);
-                }
-            }).catch(err => {
-                error("Failed to copy URL:", err);
-                showToast("Failed to copy link.", "error");
+            navigator.clipboard.writeText(url).then(showCopiedFeedback).catch((err) => {
+                error('Failed to copy URL:', err);
+                showToast('Failed to copy link.', 'error');
             });
-        } else {
-            const textArea = document.createElement("textarea");
-            textArea.value = url;
-            document.body.appendChild(textArea);
-            textArea.select();
-            try {
-                document.execCommand('copy');
-                showToast("Link copied to clipboard!", "success");
-                if (shareTooltip) {
-                    shareTooltip.classList.remove('opacity-0');
-                    shareTooltip.classList.add('opacity-100');
-                    setTimeout(() => {
-                        shareTooltip.classList.remove('opacity-100');
-                        shareTooltip.classList.add('opacity-0');
-                    }, 2000);
-                }
-            } catch {
-                showToast("Failed to copy link.", "error");
-            }
-            document.body.removeChild(textArea);
+            return;
         }
-    }
+        const textArea = document.createElement('textarea');
+        textArea.value = url;
+        document.body.appendChild(textArea);
+        textArea.select();
+        try {
+            document.execCommand('copy');
+            showCopiedFeedback();
+        } catch {
+            showToast('Failed to copy link.', 'error');
+        }
+        document.body.removeChild(textArea);
+    };
+
+    shareUrlButton.addEventListener('click', async () => {
+        updateUrlState();
+        const url = window.location.href;
+        const shareData = {
+            title: 'Strava 3D Explorer',
+            text: 'Check out this 3D activity route tour.',
+            url
+        };
+
+        if (navigator.share && navigator.canShare && navigator.canShare(shareData)) {
+            try {
+                await navigator.share(shareData);
+                showToast('Tour shared.', 'success');
+            } catch (err) {
+                if (err.name !== 'AbortError') {
+                    error('Error calling navigator.share:', err);
+                    fallbackShare(url);
+                }
+            }
+        } else {
+            fallbackShare(url);
+        }
+    });
 }
 
-// --- Keyboard Shortcuts modal & listeners - D3 ---
-function toggleKeyboardModal() {
+// --- Keyboard Shortcuts Modal & Listeners ---
+function openKeyboardModal() {
     const modal = document.getElementById('shortcuts-modal');
-    if (!modal) return;
-    keyboardModalOpen = !keyboardModalOpen;
-    if (keyboardModalOpen) {
-        modal.classList.remove('hidden');
+    if (!modal || keyboardModalOpen) return;
+    lastFocusedBeforeModal = document.activeElement;
+    keyboardModalOpen = true;
+    modal.classList.remove('hidden');
+    closeShortcutsBtn?.focus();
+}
+
+function closeKeyboardModal() {
+    const modal = document.getElementById('shortcuts-modal');
+    if (!modal || !keyboardModalOpen) return;
+    keyboardModalOpen = false;
+    modal.classList.add('hidden');
+    if (lastFocusedBeforeModal && typeof lastFocusedBeforeModal.focus === 'function' && document.contains(lastFocusedBeforeModal)) {
+        lastFocusedBeforeModal.focus();
     } else {
-        modal.classList.add('hidden');
+        openShortcutsBtn?.focus();
+    }
+    lastFocusedBeforeModal = null;
+}
+
+function toggleKeyboardModal() {
+    if (keyboardModalOpen) {
+        closeKeyboardModal();
+    } else {
+        openKeyboardModal();
     }
 }
 
 function setupKeyboardShortcuts() {
-    const closeShortcutsBtn = document.getElementById('close-shortcuts-btn');
-    if (closeShortcutsBtn) {
-        closeShortcutsBtn.addEventListener('click', () => {
-            const modal = document.getElementById('shortcuts-modal');
-            if (modal) {
-                modal.classList.add('hidden');
-                keyboardModalOpen = false;
-            }
-        });
-    }
+    const modal = document.getElementById('shortcuts-modal');
+    openShortcutsBtn = document.getElementById('open-shortcuts-btn');
+    closeShortcutsBtn = document.getElementById('close-shortcuts-btn');
+
+    openShortcutsBtn?.addEventListener('click', openKeyboardModal);
+    closeShortcutsBtn?.addEventListener('click', closeKeyboardModal);
+
+    modal?.addEventListener('click', (e) => {
+        if (e.target === modal) {
+            closeKeyboardModal();
+        }
+    });
 
     window.addEventListener('keydown', (e) => {
-        // Ignore key events when user is typing in form inputs (D3)
-        if (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'SELECT' || document.activeElement.tagName === 'TEXTAREA') {
+        if (keyboardModalOpen) {
+            if (e.key === 'Escape' || e.key === 'Esc' || e.key === '?') {
+                e.preventDefault();
+                closeKeyboardModal();
+                return;
+            }
+            if (e.key === 'Tab') {
+                e.preventDefault();
+                closeShortcutsBtn?.focus();
+                return;
+            }
+            return;
+        }
+
+        const isTypingInForm = Boolean(
+            e.target?.closest?.('input, select, textarea')
+            || ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)
+        );
+        if (isTypingInForm) {
             return;
         }
 
         if (e.key === 'Escape' || e.key === 'Esc') {
-            if (keyboardModalOpen) {
-                toggleKeyboardModal();
-            } else if (theaterModeActive) {
+            if (theaterModeActive) {
                 toggleTheaterMode(false);
             }
         } else if (e.key === ' ') {
+            if (shouldIgnoreGlobalSpaceKey(e.target) || shouldIgnoreGlobalSpaceKey(document.activeElement)) {
+                return;
+            }
             e.preventDefault();
-            const state = getTourState();
-            if (currentRouteCoords) {
+            if (currentRouteCoords && gmp.isMapReady()) {
+                const state = getTourState();
                 if (state.active) {
                     pauseFollowCamera();
                 } else {
@@ -324,49 +364,55 @@ function setupKeyboardShortcuts() {
                 }
             }
         } else if (e.key === 'ArrowLeft') {
+            if (e.target?.closest?.('input, select, textarea')) return;
             e.preventDefault();
-            const state = getTourState();
-            if (currentRouteCoords) {
+            if (currentRouteCoords && gmp.isMapReady()) {
+                const state = getTourState();
                 const newProgress = Math.max(0, state.progress - 0.02);
                 setFollowCameraProgress(newProgress);
                 if (tourScrubber) tourScrubber.value = Math.round(newProgress * 1000);
             }
         } else if (e.key === 'ArrowRight') {
+            if (e.target?.closest?.('input, select, textarea')) return;
             e.preventDefault();
-            const state = getTourState();
-            if (currentRouteCoords) {
+            if (currentRouteCoords && gmp.isMapReady()) {
+                const state = getTourState();
                 const newProgress = Math.min(1, state.progress + 0.02);
                 setFollowCameraProgress(newProgress);
                 if (tourScrubber) tourScrubber.value = Math.round(newProgress * 1000);
             }
         } else if (e.key === 'f' || e.key === 'F') {
-            if (currentRouteCoords) {
+            if (currentRouteCoords && gmp.isMapReady()) {
                 runCameraAction('Framing route...', () => gmp.frameRoute(currentRouteCoords));
             }
         } else if (e.key === 'o' || e.key === 'O') {
-            const state = getTourState();
-            if (state.active) {
-                stopFollowCamera();
-            } else {
-                runCameraAction('Orbiting current 3D view...', () => gmp.orbitCurrentView(getReducedMotionPreference() ? 2500 : 9000));
+            if (currentRouteCoords && gmp.isMapReady()) {
+                const state = getTourState();
+                if (state.active) {
+                    stopFollowCamera();
+                } else {
+                    runCameraAction('Orbiting current 3D view...', () => gmp.orbitCurrentView(getReducedMotionPreference() ? 2500 : 9000));
+                }
             }
         } else if (e.key === '?') {
+            e.preventDefault();
             toggleKeyboardModal();
         }
     });
 }
 
-// --- Theater Mode - D3 ---
+// --- Theater Mode ---
 function toggleTheaterMode(active) {
     theaterModeActive = active;
     const sidebar = document.querySelector('aside');
     if (active) {
-        if (sidebar) sidebar.classList.add('hidden');
-        if (theaterPill) theaterPill.classList.remove('hidden');
+        sidebar?.classList.add('hidden');
+        theaterPill?.classList.remove('hidden');
     } else {
-        if (sidebar) sidebar.classList.remove('hidden');
-        if (theaterPill) theaterPill.classList.add('hidden');
+        sidebar?.classList.remove('hidden');
+        theaterPill?.classList.add('hidden');
     }
+    updateShareHudVisibility();
 }
 
 function setupTheaterMode() {
@@ -379,64 +425,55 @@ function setupTheaterMode() {
     theaterPlayIcon = document.getElementById('theater-play-icon');
     theaterPauseIcon = document.getElementById('theater-pause-icon');
 
-    if (theaterToggleBtn) {
-        theaterToggleBtn.addEventListener('click', () => toggleTheaterMode(true));
-    }
-    if (theaterExpandBtn) {
-        theaterExpandBtn.addEventListener('click', () => toggleTheaterMode(false));
-    }
-    if (theaterPlayBtn) {
-        theaterPlayBtn.addEventListener('click', () => {
-            const state = getTourState();
-            if (state.active) {
-                pauseFollowCamera();
-            } else {
-                playFollowCamera(currentRouteCoords);
-            }
-        });
-    }
-    if (theaterStopBtn) {
-        theaterStopBtn.addEventListener('click', () => {
-            stopFollowCamera();
-            toggleTheaterMode(false); // Automatically restore sidebar when stopped
-        });
-    }
+    theaterToggleBtn?.addEventListener('click', () => toggleTheaterMode(true));
+    theaterExpandBtn?.addEventListener('click', () => toggleTheaterMode(false));
+    theaterPlayBtn?.addEventListener('click', () => {
+        const state = getTourState();
+        if (state.active) {
+            pauseFollowCamera();
+        } else {
+            playFollowCamera(currentRouteCoords);
+        }
+    });
+    theaterStopBtn?.addEventListener('click', () => {
+        stopFollowCamera();
+        toggleTheaterMode(false);
+    });
 }
 
-// --- Live Telemetry Calculations - D5 ---
+// --- Live Telemetry Calculations ---
 function getTelemetryAtDistance(distanceKm) {
     if (!currentActivityElevations || currentActivityElevations.length < 2) {
         return { elevationM: 0, grade: 0 };
     }
-    
-    // Find the segment containing distanceKm
+
     let i = 0;
     while (i < currentActivityElevations.length - 1 && currentActivityElevations[i + 1].distanceKm < distanceKm) {
         i++;
     }
-    
+
     const p1 = currentActivityElevations[i];
     const p2 = currentActivityElevations[i + 1];
-    
+
     if (!p1 || !p2) {
         return { elevationM: p1?.elevationM || 0, grade: 0 };
     }
-    
+
     const segmentDistKm = p2.distanceKm - p1.distanceKm;
     let elevationM = p1.elevationM;
     let grade = 0;
-    
+
     if (segmentDistKm > 0) {
         const fraction = (distanceKm - p1.distanceKm) / segmentDistKm;
         elevationM = p1.elevationM + fraction * (p2.elevationM - p1.elevationM);
-        
+
         const rise = p2.elevationM - p1.elevationM;
-        const run = segmentDistKm * 1000; // in meters
+        const run = segmentDistKm * 1000;
         if (run > 0) {
             grade = (rise / run) * 100;
         }
     }
-    
+
     return { elevationM, grade };
 }
 
@@ -451,67 +488,57 @@ function updateLiveTelemetry(distanceKm) {
     const gradeEl = document.getElementById('telemetry-grade');
 
     if (distEl) {
-        if (useImperial) {
-            distEl.textContent = `${(distanceKm * MILES_PER_KM).toFixed(2)} mi`;
-        } else {
-            distEl.textContent = `${distanceKm.toFixed(2)} km`;
-        }
+        distEl.textContent = useImperial
+            ? `${(distanceKm * MILES_PER_KM).toFixed(2)} mi`
+            : `${distanceKm.toFixed(2)} km`;
     }
     if (elevEl) {
-        if (useImperial) {
-            elevEl.textContent = `${(elevationM * FEET_PER_METER).toFixed(0)} ft`;
-        } else {
-            elevEl.textContent = `${elevationM.toFixed(0)} m`;
-        }
+        elevEl.textContent = useImperial
+            ? `${(elevationM * FEET_PER_METER).toFixed(0)} ft`
+            : `${elevationM.toFixed(0)} m`;
     }
     if (gradeEl) {
         gradeEl.textContent = `${grade.toFixed(1)}%`;
         const absGrade = Math.abs(grade);
-        gradeEl.className = 'font-mono text-xs font-bold';
+        gradeEl.className = 'font-semibold';
         if (absGrade >= 8) {
             gradeEl.classList.add('text-red-400');
         } else if (absGrade >= 3) {
-            gradeEl.classList.add('text-amber-400');
+            gradeEl.classList.add('text-amber-300');
         } else {
-            gradeEl.classList.add('text-green-400');
+            gradeEl.classList.add('text-emerald-300');
         }
     }
 }
 
-// --- Units Imperial/Metric System - D5 ---
+// --- Units Imperial/Metric System ---
 function setupUnitsSystem() {
     unitToggleMetricBtn = document.getElementById('unit-toggle-metric');
     unitToggleImperialBtn = document.getElementById('unit-toggle-imperial');
 
-    // Load initial preference from URL query param, then localStorage, then default (true)
     const urlState = readUrlState();
     if (urlState.units === 'metric') {
         useImperial = false;
     } else if (urlState.units === 'imperial') {
         useImperial = true;
     } else {
-        const cachedUnits = localStorage.getItem('units');
-        if (cachedUnits === 'metric') {
-            useImperial = false;
-        } else {
-            useImperial = true;
-        }
+        useImperial = localStorage.getItem('units') !== 'metric';
     }
 
     const updateToggleUI = () => {
         if (useImperial) {
-            unitToggleImperialBtn?.classList.add('bg-indigo-600', 'text-white');
-            unitToggleImperialBtn?.classList.remove('text-gray-400');
+            unitToggleImperialBtn?.classList.add('bg-blue-600', 'text-white');
+            unitToggleImperialBtn?.classList.remove('text-slate-300');
             unitToggleImperialBtn?.setAttribute('aria-pressed', 'true');
-            unitToggleMetricBtn?.classList.remove('bg-indigo-600', 'text-white');
-            unitToggleMetricBtn?.classList.add('text-gray-400');
+            unitToggleMetricBtn?.classList.remove('bg-blue-600', 'text-white');
+            unitToggleMetricBtn?.classList.add('text-slate-300');
             unitToggleMetricBtn?.setAttribute('aria-pressed', 'false');
         } else {
-            unitToggleMetricBtn?.classList.add('bg-indigo-600', 'text-white');
-            unitToggleMetricBtn?.classList.remove('text-gray-400');
+            unitToggleMetricBtn?.classList.add('bg-blue-600', 'text-white');
+            unitToggleMetricBtn?.classList.remove('text-slate-300');
             unitToggleMetricBtn?.setAttribute('aria-pressed', 'true');
-            unitToggleImperialBtn?.classList.remove('bg-indigo-600', 'text-white');
-            unitToggleImperialBtn?.classList.add('text-gray-400');
+            unitToggleImperialBtn?.classList.remove('bg-blue-600', 'text-white');
+            unitToggleImperialBtn?.classList.add('text-slate-300');
             unitToggleImperialBtn?.setAttribute('aria-pressed', 'false');
         }
     };
@@ -523,44 +550,45 @@ function setupUnitsSystem() {
         updateToggleUI();
         updateUrlState();
 
-        // 1. Re-render activity stats if loaded
         if (currentActivityData) {
-            updateStatsUI(currentActivityData, currentStreams?.altitudeStream);
+            updateStatsUI(currentActivityData);
         }
-        // 2. Re-render activity picker select dropdown
-        renderActivityDropdown();
-        // 3. Re-draw elevation profile
+        if (!demoMode) {
+            renderActivityDropdown();
+        }
         if (currentActivityElevations && currentActivityElevations.length > 0) {
             drawElevationSVG(currentActivityElevations);
         }
-        // 4. Update player total distance text
         if (currentActivityData && tourDistanceTotal) {
             tourDistanceTotal.textContent = formatDistance(currentActivityData.distance, useImperial);
         }
-        // 5. Update elapsed progress readout
+        syncCameraControlsFromSettings();
+
         const state = getTourState();
+        const totalDistanceKm = (currentActivityData?.distance || 0) / 1000;
+        const currentDistKm = state.progress * totalDistanceKm;
+        const totalDistFormatted = formatDistance(currentActivityData?.distance || 0, useImperial);
+        const elapsedFormatted = useImperial
+            ? `${(currentDistKm * MILES_PER_KM).toFixed(2)} mi`
+            : `${currentDistKm.toFixed(2)} km`;
+        if (tourDistanceElapsed) {
+            tourDistanceElapsed.textContent = `${elapsedFormatted} / ${totalDistFormatted}`;
+        }
+        if (theaterReadout) {
+            theaterReadout.textContent = `${elapsedFormatted} / ${totalDistFormatted}`;
+        }
         if (state.active || state.progress > 0) {
-            const currentDistKm = state.progress * (currentActivityData?.distance / 1000 || 0);
-            if (tourDistanceElapsed) {
-                const totalDistFormatted = formatDistance(currentActivityData?.distance || 0, useImperial);
-                const elapsedFormatted = useImperial ? `${(currentDistKm * MILES_PER_KM).toFixed(2)} mi` : `${currentDistKm.toFixed(2)} km`;
-                tourDistanceElapsed.textContent = `${elapsedFormatted} / ${totalDistFormatted}`;
-            }
-            if (theaterReadout && currentActivityData) {
-                const totalDistFormatted = formatDistance(currentActivityData.distance, useImperial);
-                const elapsedFormatted = useImperial ? `${(currentDistKm * MILES_PER_KM).toFixed(2)} mi` : `${currentDistKm.toFixed(2)} km`;
-                theaterReadout.textContent = `${elapsedFormatted} / ${totalDistFormatted}`;
-            }
+            updateLiveTelemetry(currentDistKm);
         }
     };
 
     unitToggleMetricBtn?.addEventListener('click', () => handleUnitsChange(false));
     unitToggleImperialBtn?.addEventListener('click', () => handleUnitsChange(true));
-    
+
     updateToggleUI();
 }
 
-// --- Responsive Mobile Bottom Sheet snap logic - D6 ---
+// --- Responsive Mobile Bottom Sheet (Pointer Events + Peek Start) ---
 function setupBottomSheet() {
     const dragHandle = document.getElementById('bottom-sheet-drag');
     const sidebar = document.querySelector('aside');
@@ -569,22 +597,28 @@ function setupBottomSheet() {
     let startY = 0;
     let startHeight = 0;
     let isDragging = false;
+    let dragMoved = false;
+    let suppressClick = false;
+    let activePointerId = null;
 
     const getHeights = () => {
         const vh = window.visualViewport?.height || window.innerHeight;
-        const safeBottom = parseFloat(window.getComputedStyle(document.documentElement).getPropertyValue('--safe-area-bottom')) || 0;
-        // Taller snap points than the original 18% / 56%: the peek state now shows
-        // the handle plus the header and first control row, and the half state
-        // fits the stats grid and player without a second drag.
         return {
-            peek: Math.max(140, vh * 0.24),
-            half: Math.max(380, vh * 0.64),
-            full: Math.max(440, vh - 12 - safeBottom)
+            peek: Math.round(Math.min(vh - 64, Math.max(240, vh * 0.30))),
+            half: Math.round(Math.min(vh - 64, Math.max(360, vh * 0.56))),
+            full: Math.round(vh - 12)
         };
     };
 
     const setHeight = (h) => {
         sidebar.style.height = `${h}px`;
+    };
+
+    const setSheetState = (nextState) => {
+        currentSheetState = nextState;
+        const heights = getHeights();
+        setHeight(heights[nextState]);
+        dragHandle.setAttribute('aria-expanded', nextState === 'peek' ? 'false' : 'true');
     };
 
     const enableTransition = (enable) => {
@@ -595,90 +629,102 @@ function setupBottomSheet() {
         }
     };
 
-    dragHandle.addEventListener('touchstart', (e) => {
-        if (window.innerWidth >= 768) return; // Ignore on desktop
-        startY = e.touches[0].clientY;
+    dragHandle.addEventListener('pointerdown', (e) => {
+        if (window.innerWidth >= 768) return;
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        startY = e.clientY;
         startHeight = sidebar.getBoundingClientRect().height;
         isDragging = true;
+        dragMoved = false;
+        activePointerId = e.pointerId;
+        dragHandle.setPointerCapture?.(e.pointerId);
         enableTransition(false);
-    }, { passive: true });
+    });
 
-    window.addEventListener('touchmove', (e) => {
-        if (!isDragging) return;
-        e.preventDefault();
-        const currentY = e.touches[0].clientY;
-        const deltaY = startY - currentY; // positive = dragging up
-        const newHeight = startHeight + deltaY;
+    window.addEventListener('pointermove', (e) => {
+        if (!isDragging || e.pointerId !== activePointerId) return;
+        const deltaY = startY - e.clientY;
+        if (Math.abs(deltaY) > 4) {
+            dragMoved = true;
+        }
         const heights = getHeights();
-        const clampedHeight = Math.max(heights.peek, Math.min(heights.full, newHeight));
+        const clampedHeight = Math.max(heights.peek, Math.min(heights.full, startHeight + deltaY));
         setHeight(clampedHeight);
-    }, { passive: false });
+    });
 
-    window.addEventListener('touchend', () => {
-        if (!isDragging) return;
+    const finishDrag = (e) => {
+        if (!isDragging || e.pointerId !== activePointerId) return;
         isDragging = false;
+        activePointerId = null;
+        if (dragHandle.hasPointerCapture?.(e.pointerId)) {
+            dragHandle.releasePointerCapture(e.pointerId);
+        }
         enableTransition(true);
+
+        if (!dragMoved) return;
+        suppressClick = true;
 
         const currentHeight = sidebar.getBoundingClientRect().height;
         const heights = getHeights();
-
         const distPeek = Math.abs(currentHeight - heights.peek);
         const distHalf = Math.abs(currentHeight - heights.half);
         const distFull = Math.abs(currentHeight - heights.full);
-
         const minDist = Math.min(distPeek, distHalf, distFull);
 
         if (minDist === distPeek) {
-            currentSheetState = 'peek';
-            setHeight(heights.peek);
+            setSheetState('peek');
         } else if (minDist === distHalf) {
-            currentSheetState = 'half';
-            setHeight(heights.half);
+            setSheetState('half');
         } else {
-            currentSheetState = 'full';
-            setHeight(heights.full);
+            setSheetState('full');
         }
-    });
+    };
+
+    window.addEventListener('pointerup', finishDrag);
+    window.addEventListener('pointercancel', finishDrag);
 
     dragHandle.addEventListener('click', () => {
         if (window.innerWidth >= 768) return;
+        if (suppressClick) {
+            suppressClick = false;
+            return;
+        }
         enableTransition(true);
-        const heights = getHeights();
         if (currentSheetState === 'peek') {
-            currentSheetState = 'half';
-            setHeight(heights.half);
+            setSheetState('half');
         } else if (currentSheetState === 'half') {
-            currentSheetState = 'full';
-            setHeight(heights.full);
+            setSheetState('full');
         } else {
-            currentSheetState = 'peek';
-            setHeight(heights.peek);
+            setSheetState('peek');
         }
     });
-    
+
     const handleResize = () => {
         if (window.innerWidth >= 768) {
-            sidebar.style.height = ''; // Reset for desktop layout
+            sidebar.style.height = '';
         } else {
-            const heights = getHeights();
-            if (currentSheetState === 'peek') setHeight(heights.peek);
-            else if (currentSheetState === 'half') setHeight(heights.half);
-            else setHeight(heights.full);
+            setSheetState(currentSheetState);
         }
     };
+
     window.addEventListener('resize', handleResize);
+    window.visualViewport?.addEventListener('resize', handleResize);
     handleResize();
 }
 
-// --- Activity Dropdown Enriched render with groupings & filter - D4 ---
+// --- Activity Dropdown (Connected Strava Mode) ---
+function stripActivityEmoji(name) {
+    return String(name || 'Unnamed Activity')
+        .replace(/[🚴🚵🏃🥾🚶🏊🛶📍🌲⚡]|⛷️?/gu, '')
+        .trim();
+}
+
 function renderActivityDropdown() {
     if (!selectList) return;
 
-    // Save previous selection if any
     const prevSelectedId = selectList.value;
     selectList.innerHTML = '';
 
-    // Helpers for demo data lacking standard properties
     const getActivityDate = (activity) => {
         if (activity.start_date) return new Date(activity.start_date);
         const activityId = strava.getActivityId(activity);
@@ -687,12 +733,10 @@ function renderActivityDropdown() {
         return new Date();
     };
 
-    // Filter to only include activities that have GPS data
-    let gpsActivities = allActivities.filter(activity => activity.map && activity.map.summary_polyline);
+    let gpsActivities = allActivities.filter((activity) => activity.map && activity.map.summary_polyline);
 
-    // Apply Sport Filter Chip
     if (selectedSportFilter !== 'all') {
-        gpsActivities = gpsActivities.filter(activity => {
+        gpsActivities = gpsActivities.filter((activity) => {
             const type = normalizeSportType(activity);
             if (selectedSportFilter === 'ride') return type.includes('ride');
             if (selectedSportFilter === 'run') return type.includes('run');
@@ -701,17 +745,15 @@ function renderActivityDropdown() {
         });
     }
 
-    // Apply Search Text filter
     const query = (activitySearchInput?.value || '').toLowerCase().trim();
     if (query !== '') {
-        gpsActivities = gpsActivities.filter(activity => 
+        gpsActivities = gpsActivities.filter((activity) =>
             (activity.name || '').toLowerCase().includes(query)
         );
     }
 
-    // Check if empty
     if (gpsActivities.length === 0) {
-        let option = document.createElement('option');
+        const option = document.createElement('option');
         option.textContent = 'No matching activities found';
         option.disabled = true;
         option.selected = true;
@@ -719,22 +761,17 @@ function renderActivityDropdown() {
         return;
     }
 
-    // Sort chronologically (newest first)
     gpsActivities.sort((a, b) => getActivityDate(b) - getActivityDate(a));
 
-    // Group by Month / Year
-    const groups = {}; // key = "Month Year" -> value = array of activities
-    gpsActivities.forEach(activity => {
+    const groups = {};
+    gpsActivities.forEach((activity) => {
         const date = getActivityDate(activity);
         const groupKey = date.toLocaleString('default', { month: 'long', year: 'numeric' });
-        if (!groups[groupKey]) {
-            groups[groupKey] = [];
-        }
+        if (!groups[groupKey]) groups[groupKey] = [];
         groups[groupKey].push(activity);
     });
 
-    // Append "Select an Activity..." default option
-    let defaultOption = document.createElement('option');
+    const defaultOption = document.createElement('option');
     defaultOption.textContent = 'Select an Activity...';
     defaultOption.disabled = true;
     if (!prevSelectedId || prevSelectedId === 'Select an Activity...') {
@@ -742,31 +779,23 @@ function renderActivityDropdown() {
     }
     selectList.appendChild(defaultOption);
 
-    // Render grouped options
-    Object.keys(groups).forEach(groupName => {
+    Object.keys(groups).forEach((groupName) => {
         const optgroup = document.createElement('optgroup');
         optgroup.label = groupName;
 
-        groups[groupName].forEach(activity => {
+        groups[groupName].forEach((activity) => {
             const activityId = strava.getActivityId(activity);
             if (!activityId) return;
             const option = document.createElement('option');
             option.value = activityId;
-            
-            // Format labels with Emojis & Dynamic formats (D4)
-            const emoji = sportEmoji(activity);
 
             const date = getActivityDate(activity);
             const dateStr = date.toLocaleString('default', { month: 'short', day: '2-digit' });
             const distStr = formatDistance(activity.distance, useImperial);
             const elevStr = formatElevation(activity.total_elevation_gain, useImperial);
+            const cleanName = stripActivityEmoji(activity.name);
 
-            // Avoid double emoji if activity.name already contains it
-            let cleanName = activity.name || 'Unnamed Activity';
-            cleanName = cleanName.replace(/[🚴🚵🏃🥾🚶🏊🛶📍🌲⚡]|⛷️?/gu, '').trim();
-
-            option.textContent = `${emoji} ${cleanName} - ${dateStr} - ${distStr} (${elevStr})`;
-            
+            option.textContent = `${cleanName} · ${dateStr} · ${distStr} (${elevStr})`;
             if (activityId === prevSelectedId) {
                 option.selected = true;
             }
@@ -781,26 +810,20 @@ function setupActivityPickerFilters() {
     activitySearchInput = document.getElementById('activity-search');
     sportChipsContainer = document.getElementById('sport-chips');
 
-    // Wire search filter (D4)
     activitySearchInput?.addEventListener('input', () => {
         renderActivityDropdown();
     });
 
-    // Wire sport filter chips (D4)
     if (sportChipsContainer) {
         const chips = sportChipsContainer.querySelectorAll('.sport-chip');
-        chips.forEach(chip => {
+        chips.forEach((chip) => {
             chip.addEventListener('click', () => {
-                // Update active styles
-                chips.forEach(c => {
-                    c.classList.remove('bg-indigo-600', 'text-white');
-                    c.classList.add('bg-white/5', 'text-gray-400', 'hover:text-white');
-                    c.setAttribute('aria-checked', 'false');
+                chips.forEach((c) => {
+                    c.classList.remove('is-active');
+                    c.setAttribute('aria-pressed', 'false');
                 });
-                
-                chip.classList.add('bg-indigo-600', 'text-white');
-                chip.classList.remove('bg-white/5', 'text-gray-400', 'hover:text-white');
-                chip.setAttribute('aria-checked', 'true');
+                chip.classList.add('is-active');
+                chip.setAttribute('aria-pressed', 'true');
 
                 selectedSportFilter = chip.dataset.sport;
                 renderActivityDropdown();
@@ -809,17 +832,77 @@ function setupActivityPickerFilters() {
     }
 }
 
+// --- Demo Mode Setup ---
+function setDemoPillActive(routeId) {
+    const pills = document.querySelectorAll('.demo-route-pill');
+    pills.forEach((pill) => {
+        const active = pill.dataset.demoId === routeId;
+        pill.classList.toggle('is-active', active);
+        pill.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+}
+
+async function selectDemoRoute(routeId) {
+    setDemoPillActive(routeId);
+    clearActivityDisplay();
+    await fetchAndDisplayDetailedActivity(routeId);
+}
+
+function enterDemoMode(preferredActivityId) {
+    demoMode = true;
+    gmp.stopDefaultOrbit();
+    if (activityFilterDiv) activityFilterDiv.classList.add('hidden');
+    if (demoRouteBar) demoRouteBar.classList.remove('hidden');
+    if (footerProfileImg) {
+        footerProfileImg.removeAttribute('src');
+        footerProfileImg.classList.add('hidden');
+    }
+    if (athleteBar) athleteBar.classList.add('hidden');
+    if (footerAthleteInfo) footerAthleteInfo.classList.add('hidden');
+    if (logoutButton) logoutButton.classList.add('hidden');
+    updateFooterVisibility();
+
+    const targetDemoId = resolveInitialDemoRouteId(preferredActivityId, demoActivities);
+    return selectDemoRoute(targetDemoId);
+}
+
+function setupDemoControls() {
+    const pills = document.querySelectorAll('.demo-route-pill');
+    pills.forEach((pill) => {
+        pill.addEventListener('click', () => {
+            const routeId = pill.dataset.demoId;
+            if (routeId && routeId !== currentActivityId) {
+                selectDemoRoute(routeId);
+            }
+        });
+    });
+
+    if (stravaConnectButton) {
+        stravaConnectButton.addEventListener('click', () => {
+            const authUrl = strava.getStravaAuthUrl();
+            if (authUrl) {
+                showLoading(true, 'Redirecting to Strava...');
+                window.location.href = authUrl;
+            }
+        });
+    }
+}
+
 // --- Initialization ---
 async function initApp() {
-    debug("Initializing App...");
+    debug('Initializing App...');
     setupShareButton();
     const urlState = readUrlState();
+    initialUrlCameraOverrides = {
+        height: urlState.cameraHeight,
+        range: urlState.cameraRange,
+        tilt: urlState.cameraTilt,
+        smoothness: urlState.cameraSmoothness
+    };
 
-    // Get DOM elements
-    mapHost = document.getElementById("map3d-host");
+    mapHost = document.getElementById('map3d-host');
     stravaConnectButton = document.getElementById('strava-connect-button');
-    stravaAuthDiv = document.getElementById('strava_auth');
-    demoButton = document.getElementById('demo-button');
+    demoRouteBar = document.getElementById('demo-route-bar');
     loadingIndicator = document.getElementById('loading-indicator');
     loadingText = document.getElementById('loading-text');
     errorMessageDiv = document.getElementById('error-message');
@@ -828,25 +911,21 @@ async function initApp() {
     activityDistEl = document.getElementById('activity-distance');
     activityTimeEl = document.getElementById('activity-time');
     activityElevEl = document.getElementById('activity-elevation');
-    activityAvgSpeedEl = document.getElementById('activity-avg-speed');
-    activityMaxSpeedEl = document.getElementById('activity-max-speed');
-    activityTotalLossEl = document.getElementById('activity-total-loss');
     activityFilterDiv = document.getElementById('activity-filter');
     startDateInput = document.getElementById('start-date');
     endDateInput = document.getElementById('end-date');
     activityCountInput = document.getElementById('activity-count');
     fetchFilteredButton = document.getElementById('fetch-filtered-activities');
+    sidebarFooter = document.getElementById('sidebar-footer');
+    athleteBar = document.getElementById('athlete-bar');
     footerAthleteInfo = document.getElementById('footer-athlete-info');
     footerProfileImg = document.getElementById('footer-strava_profile');
     footerProfileName = document.getElementById('footer-strava-username');
     logoutButton = document.getElementById('logout-button');
     cameraStatusEl = document.getElementById('camera-status');
     fitRouteButton = document.getElementById('fit-route-button');
-    flyStartButton = document.getElementById('fly-start-button');
-    flyFinishButton = document.getElementById('fly-finish-button');
     orbitRouteButton = document.getElementById('orbit-route-button');
 
-    // Tour player controls
     tourScrubber = document.getElementById('tour-scrubber');
     tourPlayBtn = document.getElementById('tour-play-btn');
     tourStopBtn = document.getElementById('tour-stop-btn');
@@ -855,7 +934,6 @@ async function initApp() {
     tourDistanceElapsed = document.getElementById('tour-distance-elapsed');
     tourDistanceTotal = document.getElementById('tour-distance-total');
 
-    // Settings sliders
     followCameraSpeedSlider = document.getElementById('follow-camera-speed-slider');
     followCameraSpeedValue = document.getElementById('follow-camera-speed-value');
     tourHeightSlider = document.getElementById('tour-height-slider');
@@ -867,7 +945,6 @@ async function initApp() {
     tourSmoothnessSlider = document.getElementById('tour-smoothness-slider');
     tourSmoothnessValue = document.getElementById('tour-smoothness-value');
 
-    // Elevation Profile DOM
     elevationProfileContainer = document.getElementById('elevation-profile-container');
     elevationPlaceholder = document.getElementById('elevation-placeholder');
     elevationSvg = document.getElementById('elevation-svg');
@@ -876,212 +953,146 @@ async function initApp() {
     elevationHoverDot = document.getElementById('elevation-hover-dot');
     elevationTooltip = document.getElementById('elevation-tooltip');
 
-    if (!mapHost || !activityFilterDiv || !fetchFilteredButton || !footerAthleteInfo || !logoutButton || !stravaConnectButton || !stravaAuthDiv || !activityTotalLossEl || !fitRouteButton || !flyStartButton || !flyFinishButton || !orbitRouteButton || !cameraStatusEl || !tourPlayBtn || !tourScrubber || !elevationProfileContainer || !demoButton) {
-        showError("Essential HTML elements are missing. Cannot initialize.");
+    if (!mapHost || !activityFilterDiv || !fetchFilteredButton || !footerAthleteInfo || !logoutButton || !stravaConnectButton || !fitRouteButton || !orbitRouteButton || !tourPlayBtn || !tourScrubber || !elevationProfileContainer) {
+        showError('Essential HTML elements are missing. Cannot initialize.');
         return;
     }
 
-    // Setup helper dependencies in modules
     const helpers = { showLoading, showError };
     strava.setHelpers(helpers);
     gmp.setHelpers(helpers);
 
-    // Setup Units System (Metric/Imperial)
     setupUnitsSystem();
-
-    // Setup Activity search & sport type filters
     setupActivityPickerFilters();
-
-    // Setup Keyboard shortcuts modal listeners
     setupKeyboardShortcuts();
-
-    // Setup Theater Mode floating bar click events
     setupTheaterMode();
-
-    // Setup Mobile responsive bottom sheet touch drag/snapping
     setupBottomSheet();
-
-    // Setup demo button click listener
-    demoButton.onclick = () => {
-        gmp.stopDefaultOrbit(); // Stop default orbit when demo occurs
-        demoMode = true;
-        stravaAuthDiv.style.display = 'none';
-        if (activityFilterDiv) activityFilterDiv.classList.remove('hidden');
-        if (logoutButton) {
-            logoutButton.classList.remove('hidden');
-            logoutButton.onclick = handleLogout;
-        }
-        handleActivitiesResponse(demoActivities);
-    };
-
-    // Set initial date inputs for filters
+    setupDemoControls();
     setInitialDateInputs(urlState);
-
-    // Initialize Tour Player listeners & callbacks
     initTourPlayer(urlState);
-
-    // Initialize Elevation Profile hover events
     initElevationHover();
 
+    fitRouteButton.addEventListener('click', () => runCameraAction('Framing route...', () => gmp.frameRoute(currentRouteCoords)));
+    orbitRouteButton.addEventListener('click', () => runCameraAction('Orbiting current 3D view...', () => gmp.orbitCurrentView(getReducedMotionPreference() ? 2500 : 9000)));
+
+    let mapInitError = null;
     try {
-        // Initialize Google Maps Platform
         await gmp.initMap(mapHost, import.meta.env.VITE_GMP_API_KEY);
-
-        // Enable buttons once map is ready
-        if (stravaConnectButton) {
-            stravaConnectButton.disabled = false;
-            stravaConnectButton.classList.remove('opacity-50', 'cursor-not-allowed');
-        }
-        if (demoButton) {
-            demoButton.disabled = false;
-            demoButton.classList.remove('opacity-50', 'cursor-not-allowed');
-        }
-
-        // --- Strava Auth Flow ---
-        const urlParams = new URLSearchParams(window.location.search);
-        const temp_token = urlParams.get('code');
-        const urlStateParam = urlParams.get('state');
-
-        const activeUrlState = readUrlState();
-        if (activeUrlState.activityId && activeUrlState.activityId.startsWith('demo-')) {
-            gmp.stopDefaultOrbit();
-            demoMode = true;
-            if (stravaAuthDiv) stravaAuthDiv.style.display = 'none';
-            if (activityFilterDiv) activityFilterDiv.classList.remove('hidden');
-            if (logoutButton) {
-                logoutButton.classList.remove('hidden');
-                logoutButton.onclick = handleLogout;
-            }
-            handleActivitiesResponse(demoActivities);
-        } else if (temp_token) {
-            gmp.stopDefaultOrbit();
-            const storedState = sessionStorage.getItem('oauth_state');
-            sessionStorage.removeItem('oauth_state'); // Clear stored state after use
-
-            // Clear OAuth params from URL
-            const params = new URLSearchParams(window.location.search);
-            params.delete('code');
-            params.delete('scope');
-            params.delete('state');
-            const queryString = params.toString();
-            const cleanUrl = window.location.pathname + (queryString ? `?${queryString}` : '');
-            window.history.replaceState({}, document.title, cleanUrl);
-
-            if (!urlStateParam || urlStateParam !== storedState) {
-                showError("Security error: OAuth state mismatch (potential CSRF request).");
-                showStravaLogin();
-                return;
-            }
-
-            const authData = await strava.exchangeToken(temp_token);
-            handleSuccessfulAuth(authData);
-        } else {
-            const cachedAuthData = strava.getCachedAuthData();
-            if (cachedAuthData?.access_token) {
-                gmp.stopDefaultOrbit();
-                await strava.ensureValidToken();
-                handleSuccessfulAuth(strava.getCachedAuthData());
-            } else {
-                showStravaLogin();
-            }
-        }
-
     } catch (err) {
-        // A keyless staged build is an intentional, user-visible configuration
-        // state. Keep unexpected runtime failures noisy without logging that
-        // expected state as a console error.
-        if (import.meta.env.VITE_GMP_API_KEY) error("Initialization failed:", err);
+        if (import.meta.env.VITE_GMP_API_KEY) error('Initialization failed:', err);
         showLoading(false);
-        // Never fail silently: without this, a bad/missing Maps key leaves
-        // the connect + demo buttons permanently disabled with no explanation.
-        showError(
-            /API Key/i.test(err?.message || '')
-                ? "The 3D map couldn't load: Google Maps API key is missing or invalid for this deployment."
-                : `The 3D map couldn't load: ${err?.message || 'unknown error'}. Reload to retry.`
-        );
+        mapInitError = /API Key/i.test(err?.message || '')
+            ? "3D map couldn't load: Google Maps API key is missing or invalid. Stats and elevation remain available."
+            : `3D map couldn't load: ${err?.message || 'unknown error'}. Stats and elevation remain available.`;
     }
 
-    fitRouteButton.addEventListener('click', () => runCameraAction('Framing route...', () => gmp.frameRoute(currentRouteCoords)));
-    flyStartButton.addEventListener('click', () => runCameraAction('Flying to route start...', () => gmp.flyToRoutePoint(currentRouteCoords, 'start')));
-    flyFinishButton.addEventListener('click', () => runCameraAction('Flying to route finish...', () => gmp.flyToRoutePoint(currentRouteCoords, 'finish')));
-    orbitRouteButton.addEventListener('click', () => runCameraAction('Orbiting current 3D view...', () => gmp.orbitCurrentView(getReducedMotionPreference() ? 2500 : 9000)));
+    const urlParams = new URLSearchParams(window.location.search);
+    const tempToken = urlParams.get('code');
+    const urlStateParam = urlParams.get('state');
+    const activeUrlState = readUrlState();
+
+    if (activeUrlState.activityId && activeUrlState.activityId.startsWith('demo-')) {
+        await enterDemoMode(activeUrlState.activityId);
+    } else if (tempToken) {
+        gmp.stopDefaultOrbit();
+        const storedState = sessionStorage.getItem('oauth_state');
+        sessionStorage.removeItem('oauth_state');
+
+        const params = new URLSearchParams(window.location.search);
+        params.delete('code');
+        params.delete('scope');
+        params.delete('state');
+        const queryString = params.toString();
+        const cleanUrl = window.location.pathname + (queryString ? `?${queryString}` : '');
+        window.history.replaceState({}, document.title, cleanUrl);
+
+        if (!urlStateParam || urlStateParam !== storedState) {
+            showError('Security error: OAuth state mismatch (potential CSRF request).');
+            await enterDemoMode();
+            return;
+        }
+
+        try {
+            const authData = await strava.exchangeToken(tempToken);
+            handleSuccessfulAuth(authData);
+        } catch {
+            await enterDemoMode();
+        }
+    } else {
+        const cachedAuthData = strava.getCachedAuthData();
+        if (cachedAuthData?.access_token) {
+            gmp.stopDefaultOrbit();
+            await strava.ensureValidToken();
+            const refreshed = strava.getCachedAuthData();
+            if (refreshed?.access_token) {
+                handleSuccessfulAuth(refreshed);
+            } else {
+                await enterDemoMode();
+            }
+        } else {
+            await enterDemoMode();
+        }
+    }
+
+    if (mapInitError) {
+        showError(mapInitError);
+    }
 }
 
 function setCameraControlsEnabled(isEnabled) {
-    [fitRouteButton, flyStartButton, flyFinishButton, orbitRouteButton, tourPlayBtn, tourStopBtn, tourScrubber, theaterToggleBtn].forEach((el) => {
-        if (el) {
-            el.disabled = !isEnabled;
-            if (isEnabled) {
-                el.classList.remove('opacity-50', 'cursor-not-allowed');
-            } else {
-                el.classList.add('opacity-50', 'cursor-not-allowed');
-            }
-        }
+    [fitRouteButton, orbitRouteButton, tourPlayBtn, tourStopBtn, tourScrubber, theaterToggleBtn].forEach((el) => {
+        if (!el) return;
+        el.disabled = !isEnabled;
+        el.classList.toggle('opacity-50', !isEnabled);
+        el.classList.toggle('cursor-not-allowed', !isEnabled);
     });
 
-    if (!isEnabled) {
-        if (tourStopBtn) {
-            tourStopBtn.disabled = true;
-            tourStopBtn.classList.add('opacity-50', 'cursor-not-allowed');
-        }
+    if (!isEnabled && tourStopBtn) {
+        tourStopBtn.disabled = true;
     }
-}
-
-// --- Authentication Handling ---
-function showStravaLogin() {
-    stravaAuthDiv.style.display = 'flex';
-    const authUrl = strava.getStravaAuthUrl();
-    if (authUrl) {
-        stravaConnectButton.onclick = () => {
-            showLoading(true, "Redirecting to Strava...");
-            window.location.href = authUrl;
-        };
-    } else {
-         error("Could not get Strava Auth URL.");
-    }
-    showLoading(false);
-
-    // Gently auto-orbit the globe over scenic Dolomite mountains (D2)
-    gmp.startDefaultOrbit();
 }
 
 function handleSuccessfulAuth(authData) {
     if (!authData || !authData.access_token) {
-        showError("Strava authentication succeeded but no access token was received.");
-        error("Invalid authData received:", authData);
+        showError('Strava authentication succeeded but no access token was received.');
+        error('Invalid authData received:', authData);
         return;
     }
 
-    stravaAuthDiv.style.display = "none";
-    gmp.stopDefaultOrbit(); // Stop default orbit upon login (D2)
+    demoMode = false;
+    gmp.stopDefaultOrbit();
+    if (demoRouteBar) demoRouteBar.classList.add('hidden');
 
-    // Update footer profile info
-    if (footerProfileImg) footerProfileImg.src = authData.athlete.profile_medium;
-    if (footerProfileName) footerProfileName.textContent = `${authData.athlete.firstname} ${authData.athlete.lastname}`;
+    const safeAvatarUrl = athleteAvatarUrl(authData.athlete?.profile_medium);
+    if (footerProfileImg) {
+        if (safeAvatarUrl) {
+            footerProfileImg.src = safeAvatarUrl;
+            footerProfileImg.classList.remove('hidden');
+        } else {
+            footerProfileImg.removeAttribute('src');
+            footerProfileImg.classList.add('hidden');
+        }
+    }
+    if (footerProfileName) {
+        footerProfileName.textContent = `${authData.athlete?.firstname || ''} ${authData.athlete?.lastname || ''}`.trim() || 'Strava Athlete';
+    }
+    if (athleteBar) athleteBar.classList.remove('hidden');
     if (footerAthleteInfo) footerAthleteInfo.classList.remove('hidden');
-
-    // Show the filter section
     if (activityFilterDiv) activityFilterDiv.classList.remove('hidden');
 
-    // Add listener to the fetch button
     if (fetchFilteredButton) {
         fetchFilteredButton.onclick = () => {
             updateUrlState();
             handleFetchFilteredActivities();
         };
-    } else {
-         error("Fetch filtered activities button not found.");
     }
 
-    // Add listener for logout button and make it visible
     if (logoutButton) {
         logoutButton.classList.remove('hidden');
         logoutButton.onclick = handleLogout;
-    } else {
-        error("Logout button not found.");
     }
+    updateFooterVisibility();
 
-    // Trigger initial fetch with default filters
     handleFetchFilteredActivities();
 }
 
@@ -1090,55 +1101,59 @@ function updateCameraStatus(message) {
 }
 
 function getReducedMotionPreference() {
-    return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    return Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 }
 
 async function runCameraAction(status, action) {
-    if (!currentRouteCoords) {
-        showError('Load an activity route before using camera controls.');
+    if (!currentRouteCoords || !gmp.isMapReady()) {
+        showError('3D map is unavailable or no route is loaded.');
         return;
     }
     updateCameraStatus(status);
     stopFollowCamera();
     await action();
-    updateCameraStatus('Camera synced to the selected activity.');
+    updateCameraStatus('Camera synced to the selected route.');
 }
 
 async function handleLogout() {
-    debug("Logging out...");
+    debug('Disconnecting Strava...');
     gmp.stopDefaultOrbit();
     if (demoMode) {
         demoMode = false;
-        if (footerAthleteInfo) footerAthleteInfo.classList.add('hidden');
-        if (logoutButton) logoutButton.classList.add('hidden');
         window.location.href = window.location.pathname;
         return;
     }
     try {
         await strava.deauthorizeStrava();
     } catch (err) {
-        warn("Strava deauthorization failed; clearing local session.", err);
+        warn('Strava deauthorization failed; clearing local session.', err);
         strava.clearStravaToken();
     }
+    if (footerProfileImg) {
+        footerProfileImg.removeAttribute('src');
+        footerProfileImg.classList.add('hidden');
+    }
+    if (athleteBar) athleteBar.classList.add('hidden');
     if (footerAthleteInfo) footerAthleteInfo.classList.add('hidden');
     if (logoutButton) logoutButton.classList.add('hidden');
+    updateFooterVisibility();
     window.location.href = window.location.pathname;
 }
 
 // --- Activity Fetching and Filtering ---
 async function handleFetchFilteredActivities() {
     if (demoMode) {
-        handleActivitiesResponse(demoActivities);
+        await enterDemoMode(currentActivityId);
         return;
     }
     const token = await strava.ensureValidToken();
     if (!token) {
-        showError("Not authenticated with Strava.");
+        showError('Not authenticated with Strava.');
         return;
     }
     if (!startDateInput || !endDateInput || !activityCountInput) {
-         showError("Filter input elements not found.");
-         return;
+        showError('Filter input elements not found.');
+        return;
     }
 
     const startDate = startDateInput.value;
@@ -1163,27 +1178,25 @@ async function handleFetchFilteredActivities() {
         const activities = await strava.fetchActivities(token, beforeTimestamp, afterTimestamp, count);
         handleActivitiesResponse(activities);
     } catch (err) {
-        error("Failed to fetch or handle activities:", err);
+        error('Failed to fetch or handle activities:', err);
     }
 }
 
 // --- Activity List Handling ---
 function handleActivitiesResponse(activities) {
-    const actSelectContainer = document.getElementById("act_select");
-    selectList = document.getElementById("select_lst");
+    const actSelectContainer = document.getElementById('act_select');
+    selectList = document.getElementById('select_lst');
     if (!selectList || !actSelectContainer) {
-        showError("Activity selection UI elements not found.");
+        showError('Activity selection UI elements not found.');
         return;
     }
 
-    allActivities = activities || []; // Cache results (D4)
-
-    // Filter to only include activities that have GPS data
-    const gpsActivities = allActivities.filter(activity => activity.map && activity.map.summary_polyline);
+    allActivities = activities || [];
+    const gpsActivities = allActivities.filter((activity) => activity.map && activity.map.summary_polyline);
 
     if (gpsActivities.length === 0) {
-        debug("No GPS-recorded activities found for the selected filters.");
-        showError("No GPS-recorded activities found. Manual and indoor activities cannot be explored in 3D.");
+        debug('No GPS-recorded activities found for the selected filters.');
+        showError('No GPS-recorded activities found. Manual and indoor activities cannot be explored in 3D.');
         selectList.innerHTML = '<option disabled selected>No GPS activities found</option>';
         actSelectContainer.classList.remove('hidden');
         clearActivityDisplay();
@@ -1191,28 +1204,9 @@ function handleActivitiesResponse(activities) {
     }
 
     actSelectContainer.classList.remove('hidden');
-    
-    // Group and render select options with Month groupings (D4)
     renderActivityDropdown();
-
     selectList.onchange = handleActivitySelectionChange;
 
-    // Add a visual cue
-    if (selectList && gpsActivities.length > 0) {
-        selectList.focus();
-        const selectLabel = document.querySelector('label[for="select_lst"]');
-        if (selectLabel) {
-            const originalText = selectLabel.textContent;
-            selectLabel.textContent = "Select an Activity to View!";
-            selectLabel.classList.add('text-indigo-400', 'font-semibold');
-            setTimeout(() => {
-                selectLabel.textContent = originalText;
-                selectLabel.classList.remove('text-indigo-400', 'font-semibold');
-            }, 3000);
-        }
-    }
-
-    // Auto-select and trigger the activity if present in URL
     const urlState = readUrlState();
     let foundUrlActivity = false;
 
@@ -1222,7 +1216,6 @@ function handleActivitiesResponse(activities) {
                 selectList.selectedIndex = i;
                 handleActivitySelectionChange({ target: selectList });
                 foundUrlActivity = true;
-                debug(`[URL State] Auto-selected activity from URL: ${urlState.activityId}`);
                 break;
             }
         }
@@ -1230,11 +1223,9 @@ function handleActivitiesResponse(activities) {
 
     if (!foundUrlActivity) {
         if (urlState.activityId) {
-            debug(`[URL State] Activity ${urlState.activityId} not found in recent list. Fetching detailed activity directly...`);
             clearActivityDisplay();
             fetchAndDisplayDetailedActivity(urlState.activityId);
         } else if (selectList.options.length > 1) {
-            // Options array now includes headers/disabled placeholder, so find first actual valued option
             let firstValuedIndex = -1;
             for (let i = 0; i < selectList.options.length; i++) {
                 if (selectList.options[i].value && selectList.options[i].value !== 'Select an Activity...') {
@@ -1245,9 +1236,6 @@ function handleActivitiesResponse(activities) {
             if (firstValuedIndex !== -1 && selectList.options[firstValuedIndex]) {
                 selectList.selectedIndex = firstValuedIndex;
                 handleActivitySelectionChange({ target: selectList });
-                if (selectList.options[firstValuedIndex]) {
-                    debug(`Auto-selected first activity: ${selectList.options[firstValuedIndex].textContent}`);
-                }
             } else {
                 clearActivityDisplay();
             }
@@ -1259,17 +1247,17 @@ function handleActivitiesResponse(activities) {
 
 function handleActivitySelectionChange(event) {
     const selectedOption = event.target.options[event.target.selectedIndex];
-    const activityId = selectedOption.value;
+    const activityId = selectedOption?.value;
 
     if (activityId && activityId !== 'Select an Activity...') {
-         clearActivityDisplay();
-         fetchAndDisplayDetailedActivity(activityId);
+        clearActivityDisplay();
+        fetchAndDisplayDetailedActivity(activityId);
     }
 }
 
 // --- Detailed Activity Display ---
 function clearActivityDisplay() {
-    debug("Clearing previous activity display (map elements, stats)...");
+    debug('Clearing previous activity display...');
     stopFollowCamera();
     clearTourRoute();
     gmp.removePreviousPolyline();
@@ -1277,31 +1265,26 @@ function clearActivityDisplay() {
     gmp.updateTrackingMarker(null);
     currentRouteCoords = null;
     setCameraControlsEnabled(false);
-    updateCameraStatus('Load an activity to sync the 3D camera, route, markers, and elevation.');
 
-    // Clear UI stats
     if (statsContainer) statsContainer.classList.add('hidden');
     if (activityNameEl) activityNameEl.textContent = '';
     if (activityDistEl) activityDistEl.textContent = '';
     if (activityTimeEl) activityTimeEl.textContent = '';
     if (activityElevEl) activityElevEl.textContent = '';
-    if (activityAvgSpeedEl) activityAvgSpeedEl.textContent = '';
-    if (activityMaxSpeedEl) activityMaxSpeedEl.textContent = '';
-    if (activityTotalLossEl) activityTotalLossEl.textContent = '';
 
-    // Clear elevation widget
     currentActivityElevations = [];
-    showElevationPlaceholder("No activity loaded");
-    if (tourDistanceElapsed) tourDistanceElapsed.textContent = '0.00 / 0.00 mi';
+    showElevationPlaceholder('No activity loaded');
+    const unitLabel = useImperial ? 'mi' : 'km';
+    if (tourDistanceElapsed) tourDistanceElapsed.textContent = `0.00 / 0.00 ${unitLabel}`;
     if (tourDistanceTotal) tourDistanceTotal.textContent = 'route total';
     if (tourScrubber) {
         tourScrubber.value = 0;
         tourScrubber.disabled = true;
     }
-    
+
     currentActivityId = null;
     currentActivityData = null;
-    currentStreams = null;
+    updateShareHudVisibility();
     updateUrlState();
     toggleTheaterMode(false);
 }
@@ -1311,21 +1294,23 @@ async function fetchAndDisplayDetailedActivity(rawActivityId) {
     if (demoMode || (typeof activityId === 'string' && activityId.startsWith('demo-'))) {
         gmp.stopDefaultOrbit();
         demoMode = true;
-        const demoActivity = demoActivities.find(a => strava.getActivityId(a) === activityId);
+        const demoActivity = demoActivities.find((a) => strava.getActivityId(a) === activityId);
         if (demoActivity) {
+            setDemoPillActive(activityId);
             currentActivityId = activityId;
             updateUrlState();
             await displayDetailedActivity(demoActivity, demoActivity.streams);
             return;
         }
     }
+
     const token = await strava.ensureValidToken();
     if (!token) {
-        showError("Cannot fetch details, not authenticated.");
+        showError('Cannot fetch details, not authenticated.');
         return;
     }
     if (!activityId) {
-        showError("Cannot fetch details, no Activity ID provided.");
+        showError('Cannot fetch details, no Activity ID provided.');
         return;
     }
     currentActivityId = activityId;
@@ -1356,35 +1341,36 @@ async function displayDetailedActivity(activityData, streams) {
     const { altitudeStream, latlngStream } = streams || {};
     const resolvedActivityId = strava.getActivityId(activityData);
     debug(`[displayDetailedActivity] Called for activity ID: ${resolvedActivityId}`);
-    
+
     if (!activityData?.map?.polyline) {
-        showError("Detailed activity data is missing map polyline.");
-        error("Missing polyline:", activityData);
+        showError('Detailed activity data is missing map polyline.');
+        error('Missing polyline:', activityData);
         return;
     }
-    
+
     if (!resolvedActivityId || resolvedActivityId !== currentActivityId) {
         warn(`[displayDetailedActivity] Stale data received for ${resolvedActivityId}, expected ${currentActivityId}. Ignoring.`);
         return;
     }
 
-    gmp.stopDefaultOrbit(); // Stop onboarding scenic orbit if active
-    showLoading(true, "Processing activity route...");
+    gmp.stopDefaultOrbit();
+    showLoading(true, 'Processing activity route...');
 
-    // Cache activity data for metric/imperial dynamic updates
-    currentActivityData = activityData;
-    currentStreams = streams;
+    try {
+        currentActivityData = activityData;
+        gmp.setRiderActivityType(activityData);
 
-    // Rider marker artwork follows the activity's sport (MTB vs trail run vs hike ...).
-    gmp.setRiderActivityType(activityData);
+        const decodedPathLatLng = gmp.decodePolyline(activityData.map.polyline);
+        if (decodedPathLatLng.length === 0) {
+            showError('Failed to decode or process activity route.');
+            return;
+        }
 
-    const decodedPathLatLng = gmp.decodePolyline(activityData.map.polyline);
-    if (decodedPathLatLng.length > 0) {
         if (altitudeStream?.data && latlngStream?.data) {
             const altData = altitudeStream.data;
             const llData = latlngStream.data;
             const streamLen = Math.min(altData.length, llData.length);
-            
+
             if (streamLen > 0) {
                 let streamIdx = 0;
                 for (let i = 0; i < decodedPathLatLng.length; i++) {
@@ -1392,10 +1378,10 @@ async function displayDetailedActivity(activityData, streams) {
                     const literal = toLatLngLiteral(pt);
                     const lat = literal.lat;
                     const lng = literal.lng;
-                    
+
                     let bestIdx = streamIdx;
                     let minDiff = Math.abs(llData[streamIdx][0] - lat) + Math.abs(llData[streamIdx][1] - lng);
-                    
+
                     const lookAhead = Math.min(streamLen, streamIdx + 50);
                     for (let j = streamIdx + 1; j < lookAhead; j++) {
                         const diff = Math.abs(llData[j][0] - lat) + Math.abs(llData[j][1] - lng);
@@ -1410,106 +1396,106 @@ async function displayDetailedActivity(activityData, streams) {
             }
         }
 
-        gmp.displayPolyline(decodedPathLatLng);
+        currentRouteCoords = decodedPathLatLng;
 
-        await gmp.frameRoute(decodedPathLatLng, {
-            rangeMultiplier: 1.45,
-            tilt: 62,
-            duration: getReducedMotionPreference() ? 0 : 1400,
-        });
-    } else {
-        showError("Failed to decode or process activity route.");
-        showLoading(false);
-        return;
-    }
+        updateStatsUI(activityData);
 
-    currentRouteCoords = decodedPathLatLng;
-    setCameraControlsEnabled(true);
-    updateCameraStatus('Route loaded. Camera shortcuts, 3D endpoints, photo markers, and follow tour are ready.');
+        const totalDistFormatted = formatDistance(activityData.distance, useImperial);
+        const zeroDist = useImperial ? '0.00 mi' : '0.00 km';
+        if (tourDistanceTotal) tourDistanceTotal.textContent = totalDistFormatted;
+        if (tourDistanceElapsed) tourDistanceElapsed.textContent = `${zeroDist} / ${totalDistFormatted}`;
+        if (theaterReadout) theaterReadout.textContent = `${zeroDist} / ${totalDistFormatted}`;
 
-    showLoading(false);
+        await configureElevationWidget(decodedPathLatLng, streams);
+        await loadTourRoute(decodedPathLatLng);
 
-    // Update UI Stats
-    updateStatsUI(activityData, altitudeStream);
+        if (initialUrlCameraOverrides) {
+            const override = {};
+            if (typeof initialUrlCameraOverrides.height === 'number') override.height = initialUrlCameraOverrides.height;
+            if (typeof initialUrlCameraOverrides.range === 'number') override.range = initialUrlCameraOverrides.range;
+            if (typeof initialUrlCameraOverrides.tilt === 'number') override.tilt = initialUrlCameraOverrides.tilt;
+            if (typeof initialUrlCameraOverrides.smoothness === 'number') override.smoothness = initialUrlCameraOverrides.smoothness;
+            if (Object.keys(override).length > 0) {
+                setTourSettings(override);
+            }
+            initialUrlCameraOverrides = null;
+        }
+        syncCameraControlsFromSettings();
+        updateShareHudVisibility();
 
-    // Update player total distance label
-    if (tourDistanceTotal) {
-        tourDistanceTotal.textContent = formatDistance(activityData.distance, useImperial);
-    }
-
-    // Configure Elevation Profile Widget
-    await configureElevationWidget(decodedPathLatLng, streams);
-
-    // Load Tour Route for Follow Camera
-    await loadTourRoute(decodedPathLatLng);
-
-    // Fetch and Display Photos
-    if (demoMode || (activityData && activityData.demo)) {
-        await gmp.displayPhotoMarkers(activityData.photos || []);
-    } else {
-        const token = await strava.ensureValidToken();
-        if (token) {
+        if (gmp.isMapReady()) {
             try {
-                const photosData = await strava.fetchPhotoData(resolvedActivityId, token);
-                if (resolvedActivityId === currentActivityId) {
-                     await gmp.displayPhotoMarkers(photosData);
+                gmp.displayPolyline(decodedPathLatLng);
+                await gmp.frameRoute(decodedPathLatLng, {
+                    rangeMultiplier: 1.45,
+                    tilt: 62,
+                    duration: getReducedMotionPreference() ? 0 : 1400
+                });
+                if (gmp.isMapReady()) {
+                    setCameraControlsEnabled(true);
+                    updateCameraStatus('Route loaded.');
                 } else {
-                     warn(`[displayDetailedActivity] Stale photo data received for ${resolvedActivityId}, expected ${currentActivityId}. Ignoring.`);
+                    setCameraControlsEnabled(false);
+                }
+            } catch (mapErr) {
+                warn('3D map route rendering failed; stats and elevation remain available:', mapErr);
+                setCameraControlsEnabled(false);
+            }
+        } else {
+            setCameraControlsEnabled(false);
+        }
+
+        if (gmp.isMapReady()) {
+            try {
+                if (demoMode || activityData.demo) {
+                    await gmp.displayPhotoMarkers(activityData.photos || []);
+                } else {
+                    const token = await strava.ensureValidToken();
+                    if (token) {
+                        const photosData = await strava.fetchPhotoData(resolvedActivityId, token);
+                        if (resolvedActivityId === currentActivityId) {
+                            await gmp.displayPhotoMarkers(photosData);
+                        }
+                    }
                 }
             } catch (photoError) {
-                error("Failed to fetch or display photos:", photoError);
+                error('Failed to fetch or display photos:', photoError);
             }
         }
+    } finally {
+        showLoading(false);
     }
 }
 
-function updateStatsUI(activityData, altitudeStream) {
+function updateStatsUI(activityData) {
     const distanceStr = formatDistance(activityData.distance, useImperial);
     const movingTimeFormatted = formatDuration(activityData.moving_time);
     const elevationGainStr = formatElevation(activityData.total_elevation_gain, useImperial);
-    const avgSpeedStr = formatSpeed(activityData.average_speed || 0, useImperial);
-    const maxSpeedStr = formatSpeed(activityData.max_speed || 0, useImperial);
 
-    let totalLossStr = 'N/A';
-    if (altitudeStream && altitudeStream.data) {
-        const calculatedLossMeters = calculateElevationLoss(altitudeStream.data);
-        totalLossStr = formatElevation(calculatedLossMeters, useImperial);
-    }
-
-    if (activityNameEl) {
-        const emoji = sportEmoji(activityData);
-        let cleanName = activityData.name || 'Unnamed Activity';
-        cleanName = cleanName.replace(/[🚴🚵🏃🥾🚶🏊🛶📍🌲⚡]|⛷️?/gu, '').trim();
-        activityNameEl.textContent = `${emoji} ${cleanName}`;
-    }
+    if (activityNameEl) activityNameEl.textContent = stripActivityEmoji(activityData.name);
     if (activityDistEl) activityDistEl.textContent = distanceStr;
     if (activityTimeEl) activityTimeEl.textContent = movingTimeFormatted;
     if (activityElevEl) activityElevEl.textContent = elevationGainStr;
-    if (activityAvgSpeedEl) activityAvgSpeedEl.textContent = avgSpeedStr;
-    if (activityMaxSpeedEl) activityMaxSpeedEl.textContent = maxSpeedStr;
-    if (activityTotalLossEl) activityTotalLossEl.textContent = totalLossStr;
     if (statsContainer) statsContainer.classList.remove('hidden');
-    debug("[updateStatsUI] UI stats updated.");
 }
 
 async function configureElevationWidget(decodedPathLatLng, streams) {
     if (!elevationProfileContainer) return;
-    
-    showElevationPlaceholder("Loading elevation profile...");
-    
-    let chartPoints = []; // Array of { distanceKm, elevationM, lat, lng }
+
+    showElevationPlaceholder('Loading elevation profile...');
+
+    const chartPoints = [];
     const { altitudeStream, distanceStream, latlngStream } = streams || {};
-    
+
     if (altitudeStream?.data && distanceStream?.data && latlngStream?.data) {
         const altData = altitudeStream.data;
         const distData = distanceStream.data;
         const llData = latlngStream.data;
         const length = Math.min(altData.length, distData.length, llData.length);
-        
-        // Downsample streams for rendering performance
+
         const targetCount = 300;
         const step = Math.max(1, Math.ceil(length / targetCount));
-        
+
         for (let i = 0; i < length; i += step) {
             chartPoints.push({
                 distanceKm: distData[i] / 1000,
@@ -1527,15 +1513,12 @@ async function configureElevationWidget(decodedPathLatLng, streams) {
             });
         }
     } else {
-        // Fallback: Query Google Maps Elevation Service
-        debug("Strava streams missing. Querying Google Maps Elevation API...");
         const maxPoints = 200;
         const downsampledPath = gmp.downsamplePath(decodedPathLatLng, maxPoints);
-        
+
         if (downsampledPath && downsampledPath.length > 0) {
             try {
                 const elevations = await gmp.getElevationsForPoints(downsampledPath);
-                
                 let accumDistKm = 0;
                 const firstPt = toLatLngLiteral(downsampledPath[0]);
                 chartPoints.push({
@@ -1544,12 +1527,11 @@ async function configureElevationWidget(decodedPathLatLng, streams) {
                     lat: firstPt.lat,
                     lng: firstPt.lng
                 });
-                
+
                 for (let i = 1; i < downsampledPath.length; i++) {
-                    const ptPrev = toLatLngLiteral(downsampledPath[i-1]);
+                    const ptPrev = toLatLngLiteral(downsampledPath[i - 1]);
                     const ptCurr = toLatLngLiteral(downsampledPath[i]);
-                    const d = haversineKm(ptPrev, ptCurr);
-                    accumDistKm += d;
+                    accumDistKm += haversineKm(ptPrev, ptCurr);
                     chartPoints.push({
                         distanceKm: accumDistKm,
                         elevationM: elevations[i],
@@ -1558,27 +1540,26 @@ async function configureElevationWidget(decodedPathLatLng, streams) {
                     });
                 }
             } catch (err) {
-                error("Fallback elevation query failed:", err);
+                error('Fallback elevation query failed:', err);
             }
         }
     }
-    
+
     if (chartPoints.length < 2) {
-        showElevationPlaceholder("Could not load elevation profile");
+        showElevationPlaceholder('Could not load elevation profile');
         return;
     }
-    
+
     currentActivityElevations = chartPoints;
     drawElevationSVG(chartPoints);
 }
 
-// --- Dynamic Elevation SVG segment coloring by grade - D5 ---
+// --- Dynamic Elevation SVG segment coloring by grade ---
 function drawElevationSVG(points) {
     if (!elevationSvg) return;
 
-    // Convert elevations based on Metric/Imperial setting
-    const elevationsUnit = points.map(p => useImperial ? p.elevationM * FEET_PER_METER : p.elevationM);
-    const distancesUnit = points.map(p => useImperial ? p.distanceKm * MILES_PER_KM : p.distanceKm);
+    const elevationsUnit = points.map((p) => (useImperial ? p.elevationM * FEET_PER_METER : p.elevationM));
+    const distancesUnit = points.map((p) => (useImperial ? p.distanceKm * MILES_PER_KM : p.distanceKm));
 
     const minElev = Math.min(...elevationsUnit);
     const maxElev = Math.max(...elevationsUnit);
@@ -1601,7 +1582,7 @@ function drawElevationSVG(points) {
         const yPercent = ((useImperial ? p.elevationM * FEET_PER_METER : p.elevationM) - yMin) / (yMax - yMin);
 
         const x = xPercent * svgWidth;
-        const y = svgHeight - (yPercent * svgHeight);
+        const y = svgHeight - yPercent * svgHeight;
 
         if (idx === 0) {
             linePathData = `M ${x.toFixed(1)} ${y.toFixed(1)}`;
@@ -1616,21 +1597,20 @@ function drawElevationSVG(points) {
             const x2Percent = totalDist > 0 ? (useImperial ? p2.distanceKm * MILES_PER_KM : p2.distanceKm) / totalDist : 0;
             const y2Percent = ((useImperial ? p2.elevationM * FEET_PER_METER : p2.elevationM) - yMin) / (yMax - yMin);
             const x2 = x2Percent * svgWidth;
-            const y2 = svgHeight - (y2Percent * svgHeight);
+            const y2 = svgHeight - y2Percent * svgHeight;
 
-            // Calculate dynamic grade rise / run * 100
             const rise = p2.elevationM - p.elevationM;
-            const run = (p2.distanceKm - p.distanceKm) * 1000; // in meters
+            const run = (p2.distanceKm - p.distanceKm) * 1000;
             const grade = run > 0 ? (rise / run) * 100 : 0;
             const absGrade = Math.abs(grade);
 
-            let color = '#22c55e'; // Green (<3% grade)
+            let color = '#22c55e';
             let fillOpacity = '0.35';
             if (absGrade >= 8) {
-                color = '#ef4444'; // Red (>=8% grade)
+                color = '#ef4444';
                 fillOpacity = '0.45';
             } else if (absGrade >= 3) {
-                color = '#f59e0b'; // Amber/Orange (3% to 8% grade)
+                color = '#f59e0b';
                 fillOpacity = '0.4';
             }
 
@@ -1669,24 +1649,33 @@ function showElevationPlaceholder(text) {
         elevationPlaceholder.classList.remove('hidden');
     }
     if (elevationSvg) elevationSvg.classList.add('hidden');
+    hideElevationHover();
+    if (elevationProgressLine) elevationProgressLine.style.opacity = '0';
+}
+
+function hideElevationHover() {
     if (elevationHoverLine) elevationHoverLine.style.opacity = '0';
     if (elevationHoverDot) elevationHoverDot.style.opacity = '0';
     if (elevationTooltip) elevationTooltip.style.opacity = '0';
-    if (elevationProgressLine) elevationProgressLine.style.opacity = '0';
+    gmp.updateTrackingMarker(null);
 }
 
 function initElevationHover() {
     if (!elevationProfileContainer) return;
 
-    elevationProfileContainer.addEventListener('mousemove', (e) => {
+    let isScrubbing = false;
+    let activePointerId = null;
+
+    const updateFromClientX = (clientX, shouldSeek) => {
         if (!currentActivityElevations || currentActivityElevations.length < 2) return;
 
         const rect = elevationProfileContainer.getBoundingClientRect();
-        const mouseX = e.clientX - rect.left;
-        const mousePercent = Math.max(0, Math.min(1, mouseX / rect.width));
+        if (rect.width <= 0) return;
+        const mouseX = clientX - rect.left;
+        const percent = Math.max(0, Math.min(1, mouseX / rect.width));
 
         const totalDistKm = currentActivityElevations[currentActivityElevations.length - 1].distanceKm;
-        const targetDistKm = mousePercent * totalDistKm;
+        const targetDistKm = percent * totalDistKm;
 
         let closestIdx = 0;
         let minDiff = Infinity;
@@ -1699,20 +1688,18 @@ function initElevationHover() {
         }
 
         const point = currentActivityElevations[closestIdx];
-        
-        // Dynamic units tooltip readout (D5)
         const pointDist = useImperial ? point.distanceKm * MILES_PER_KM : point.distanceKm;
         const pointElev = useImperial ? point.elevationM * FEET_PER_METER : point.elevationM;
         const distLabel = useImperial ? 'mi' : 'km';
         const elevLabel = useImperial ? 'ft' : 'm';
 
-        const xPos = mousePercent * rect.width;
+        const xPos = percent * rect.width;
         if (elevationHoverLine) {
             elevationHoverLine.style.left = `${xPos}px`;
             elevationHoverLine.style.opacity = '1';
         }
 
-        const elevationsUnit = currentActivityElevations.map(p => useImperial ? p.elevationM * FEET_PER_METER : p.elevationM);
+        const elevationsUnit = currentActivityElevations.map((p) => (useImperial ? p.elevationM * FEET_PER_METER : p.elevationM));
         const minElev = Math.min(...elevationsUnit);
         const maxElev = Math.max(...elevationsUnit);
         const elevRange = maxElev - minElev;
@@ -1721,7 +1708,7 @@ function initElevationHover() {
         const yMax = maxElev + elevPadding;
 
         const yPercent = (pointElev - yMin) / (yMax - yMin);
-        const yPos = rect.height - (yPercent * rect.height);
+        const yPos = rect.height - yPercent * rect.height;
 
         if (elevationHoverDot) {
             elevationHoverDot.style.left = `${xPos}px`;
@@ -1730,9 +1717,9 @@ function initElevationHover() {
         }
 
         if (elevationTooltip) {
-            elevationTooltip.innerHTML = `<strong>Dist:</strong> ${pointDist.toFixed(2)} ${distLabel}<br><strong>Elev:</strong> ${pointElev.toFixed(0)} ${elevLabel}`;
+            elevationTooltip.textContent = `${pointDist.toFixed(2)} ${distLabel} · ${pointElev.toFixed(0)} ${elevLabel}`;
             elevationTooltip.style.opacity = '1';
-            
+
             const tooltipRect = elevationTooltip.getBoundingClientRect();
             let tooltipX = xPos + 10;
             if (tooltipX + tooltipRect.width > rect.width) {
@@ -1742,32 +1729,94 @@ function initElevationHover() {
             if (tooltipY < 0) {
                 tooltipY = yPos + 10;
             }
-            elevationTooltip.style.left = `${tooltipX}px`;
+            elevationTooltip.style.left = `${Math.max(4, tooltipX)}px`;
             elevationTooltip.style.top = `${tooltipY}px`;
         }
 
         gmp.updateTrackingMarker({ lat: point.lat, lng: point.lng, altitude: point.elevationM });
+
+        if (shouldSeek) {
+            setFollowCameraProgress(percent);
+            if (tourScrubber) {
+                tourScrubber.value = Math.round(percent * 1000);
+            }
+        }
+    };
+
+    elevationProfileContainer.addEventListener('pointerdown', (e) => {
+        if (!currentActivityElevations || currentActivityElevations.length < 2) return;
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        isScrubbing = true;
+        activePointerId = e.pointerId;
+        elevationProfileContainer.setPointerCapture?.(e.pointerId);
+        updateFromClientX(e.clientX, true);
     });
 
-    elevationProfileContainer.addEventListener('mouseleave', () => {
-        if (elevationHoverLine) elevationHoverLine.style.opacity = '0';
-        if (elevationHoverDot) elevationHoverDot.style.opacity = '0';
-        if (elevationTooltip) elevationTooltip.style.opacity = '0';
-        gmp.updateTrackingMarker(null);
-    });
-    
-    elevationProfileContainer.addEventListener('click', (e) => {
+    elevationProfileContainer.addEventListener('pointermove', (e) => {
         if (!currentActivityElevations || currentActivityElevations.length < 2) return;
-        
-        const rect = elevationProfileContainer.getBoundingClientRect();
-        const mouseX = e.clientX - rect.left;
-        const progress = Math.max(0, Math.min(1, mouseX / rect.width));
-        
-        setFollowCameraProgress(progress);
-        if (tourScrubber) {
-            tourScrubber.value = Math.round(progress * 1000);
+        if (!isScrubbing && e.pointerType !== 'mouse') return;
+        updateFromClientX(e.clientX, isScrubbing && e.pointerId === activePointerId);
+    });
+
+    const endScrub = (e) => {
+        if (!isScrubbing || e.pointerId !== activePointerId) return;
+        isScrubbing = false;
+        activePointerId = null;
+        if (elevationProfileContainer.hasPointerCapture?.(e.pointerId)) {
+            elevationProfileContainer.releasePointerCapture(e.pointerId);
+        }
+        if (e.pointerType !== 'mouse') {
+            hideElevationHover();
+        }
+    };
+
+    elevationProfileContainer.addEventListener('pointerup', endScrub);
+    elevationProfileContainer.addEventListener('pointercancel', endScrub);
+    elevationProfileContainer.addEventListener('pointerleave', () => {
+        if (!isScrubbing) {
+            hideElevationHover();
         }
     });
+}
+
+// --- Camera & Speed Controls Sync ---
+function syncSpeedPills(speed) {
+    const pills = document.querySelectorAll('.speed-pill');
+    pills.forEach((pill) => {
+        const pillSpeed = parseFloat(pill.dataset.speed);
+        const matches = Math.abs(pillSpeed - speed) < 0.01;
+        pill.classList.toggle('is-active', matches);
+        pill.setAttribute('aria-pressed', matches ? 'true' : 'false');
+    });
+    if (followCameraSpeedSlider) followCameraSpeedSlider.value = speed.toString();
+    if (followCameraSpeedValue) followCameraSpeedValue.textContent = `${speed.toFixed(2)}x`;
+}
+
+function syncPresetPills(settings) {
+    const activePreset = matchingCameraPreset(settings);
+    const presetButtons = document.querySelectorAll('.camera-preset-btn');
+    presetButtons.forEach((btn) => {
+        const isActive = btn.dataset.preset === activePreset;
+        btn.classList.toggle('is-active', isActive);
+        btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+    });
+}
+
+function syncCameraControlsFromSettings() {
+    const settings = getTourSettings();
+    if (tourHeightSlider) tourHeightSlider.value = String(Math.round(settings.height));
+    if (tourHeightValue) tourHeightValue.textContent = formatCameraLength(settings.height, useImperial);
+
+    if (tourRangeSlider) tourRangeSlider.value = String(Math.round(settings.range));
+    if (tourRangeValue) tourRangeValue.textContent = formatCameraLength(settings.range, useImperial);
+
+    if (tourTiltSlider) tourTiltSlider.value = String(Math.round(settings.tilt));
+    if (tourTiltValue) tourTiltValue.textContent = `${Math.round(settings.tilt)}°`;
+
+    if (tourSmoothnessSlider) tourSmoothnessSlider.value = settings.smoothness.toFixed(2);
+    if (tourSmoothnessValue) tourSmoothnessValue.textContent = settings.smoothness.toFixed(2);
+
+    syncPresetPills(settings);
 }
 
 function initTourPlayer(urlState) {
@@ -1777,29 +1826,24 @@ function initTourPlayer(urlState) {
             const totalDistanceKm = totalDistance / 1000;
             const distanceElapsedMiles = distanceElapsedKm * MILES_PER_KM;
             const totalMiles = totalDistanceKm * MILES_PER_KM;
-            
+
             if (tourScrubber) {
                 tourScrubber.value = Math.round(progress * 1000);
             }
-            
-            // Format elapsed distance based on Dynamic Metric/Imperial settings (D5)
-            const elapsedText = useImperial ? `${distanceElapsedMiles.toFixed(2)} / ${totalMiles.toFixed(2)} mi` : `${distanceElapsedKm.toFixed(2)} / ${totalDistanceKm.toFixed(2)} km`;
-            
-            if (tourDistanceElapsed) {
-                tourDistanceElapsed.textContent = elapsedText;
-            }
-            if (theaterReadout) {
-                theaterReadout.textContent = elapsedText;
-            }
-            
+
+            const elapsedText = useImperial
+                ? `${distanceElapsedMiles.toFixed(2)} / ${totalMiles.toFixed(2)} mi`
+                : `${distanceElapsedKm.toFixed(2)} / ${totalDistanceKm.toFixed(2)} km`;
+
+            if (tourDistanceElapsed) tourDistanceElapsed.textContent = elapsedText;
+            if (theaterReadout) theaterReadout.textContent = elapsedText;
+
             if (elevationProgressLine && elevationProfileContainer) {
                 const rect = elevationProfileContainer.getBoundingClientRect();
-                const xPos = progress * rect.width;
-                elevationProgressLine.style.left = `${xPos}px`;
+                elevationProgressLine.style.left = `${progress * rect.width}px`;
                 elevationProgressLine.style.opacity = '1';
             }
 
-            // Update live grade, elevation, and distance (D5)
             updateLiveTelemetry(distanceElapsedKm);
         },
         (state) => {
@@ -1808,123 +1852,113 @@ function initTourPlayer(urlState) {
             const playLabel = state === 'playing' ? 'Pause tour' : 'Play tour';
             [tourPlayBtn, theaterPlayBtn].forEach((btn) => btn?.setAttribute('aria-label', playLabel));
             if (state === 'playing') {
-                if (playIcon) playIcon.classList.add('hidden');
-                if (pauseIcon) pauseIcon.classList.remove('hidden');
-                if (theaterPlayIcon) theaterPlayIcon.classList.add('hidden');
-                if (theaterPauseIcon) theaterPauseIcon.classList.remove('hidden');
+                playIcon?.classList.add('hidden');
+                pauseIcon?.classList.remove('hidden');
+                theaterPlayIcon?.classList.add('hidden');
+                theaterPauseIcon?.classList.remove('hidden');
                 if (tourStopBtn) tourStopBtn.disabled = false;
                 if (theaterStopBtn) theaterStopBtn.disabled = false;
-                if (telemetryDiv) telemetryDiv.classList.remove('hidden');
+                telemetryDiv?.classList.remove('hidden');
             } else if (state === 'paused') {
-                if (playIcon) playIcon.classList.remove('hidden');
-                if (pauseIcon) pauseIcon.classList.add('hidden');
-                if (theaterPlayIcon) theaterPlayIcon.classList.remove('hidden');
-                if (theaterPauseIcon) theaterPauseIcon.classList.add('hidden');
+                playIcon?.classList.remove('hidden');
+                pauseIcon?.classList.add('hidden');
+                theaterPlayIcon?.classList.remove('hidden');
+                theaterPauseIcon?.classList.add('hidden');
                 if (tourStopBtn) tourStopBtn.disabled = false;
                 if (theaterStopBtn) theaterStopBtn.disabled = false;
-                if (telemetryDiv) telemetryDiv.classList.remove('hidden');
+                telemetryDiv?.classList.remove('hidden');
             } else if (state === 'stopped') {
-                if (playIcon) playIcon.classList.remove('hidden');
-                if (pauseIcon) pauseIcon.classList.add('hidden');
-                if (theaterPlayIcon) theaterPlayIcon.classList.remove('hidden');
-                if (theaterPauseIcon) theaterPauseIcon.classList.add('hidden');
+                playIcon?.classList.remove('hidden');
+                pauseIcon?.classList.add('hidden');
+                theaterPlayIcon?.classList.remove('hidden');
+                theaterPauseIcon?.classList.add('hidden');
                 if (tourStopBtn) tourStopBtn.disabled = true;
                 if (theaterStopBtn) theaterStopBtn.disabled = true;
                 if (elevationProgressLine) elevationProgressLine.style.opacity = '0';
-                if (telemetryDiv) telemetryDiv.classList.add('hidden');
-                toggleTheaterMode(false); // Restore sidebar when tour stops
+                telemetryDiv?.classList.add('hidden');
+                toggleTheaterMode(false);
             }
         }
     );
 
-    if (tourScrubber) {
-        tourScrubber.addEventListener('input', (e) => {
-            const progress = parseInt(e.target.value) / 1000;
-            setFollowCameraProgress(progress);
-        });
-    }
+    tourScrubber?.addEventListener('input', (e) => {
+        const progress = parseInt(e.target.value, 10) / 1000;
+        setFollowCameraProgress(progress);
+    });
 
-    if (tourPlayBtn) {
-        tourPlayBtn.addEventListener('click', () => {
-            const state = getTourState();
-            if (state.active) {
-                pauseFollowCamera();
-            } else {
-                playFollowCamera(currentRouteCoords);
-            }
-        });
-    }
+    tourPlayBtn?.addEventListener('click', () => {
+        const state = getTourState();
+        if (state.active) {
+            pauseFollowCamera();
+        } else {
+            playFollowCamera(currentRouteCoords);
+        }
+    });
 
-    if (tourStopBtn) {
-        tourStopBtn.addEventListener('click', () => {
-            stopFollowCamera();
-        });
-    }
+    tourStopBtn?.addEventListener('click', () => {
+        stopFollowCamera();
+    });
 
-    if (followCameraSpeedSlider) {
-        const speedVal = urlState?.cameraSpeed !== null && urlState?.cameraSpeed !== undefined ? urlState.cameraSpeed : 1.0;
-        followCameraSpeedSlider.value = speedVal.toString();
-        if (followCameraSpeedValue) followCameraSpeedValue.textContent = `${speedVal.toFixed(2)}x`;
-        setFollowCameraSpeed(speedVal);
-        followCameraSpeedSlider.addEventListener('input', (e) => {
-            const val = parseFloat(e.target.value);
-            if (followCameraSpeedValue) followCameraSpeedValue.textContent = `${val.toFixed(2)}x`;
+    const initialSpeed = urlState?.cameraSpeed !== null && urlState?.cameraSpeed !== undefined ? urlState.cameraSpeed : 1.0;
+    setFollowCameraSpeed(initialSpeed);
+    syncSpeedPills(initialSpeed);
+
+    document.querySelectorAll('.speed-pill').forEach((pill) => {
+        pill.addEventListener('click', () => {
+            const val = parseFloat(pill.dataset.speed);
+            if (!Number.isFinite(val)) return;
             setFollowCameraSpeed(val);
+            syncSpeedPills(val);
             updateUrlState();
         });
-    }
+    });
 
-    if (tourHeightSlider) {
-        const heightVal = urlState?.cameraHeight !== null && urlState?.cameraHeight !== undefined ? urlState.cameraHeight : 120;
-        tourHeightSlider.value = heightVal.toString();
-        if (tourHeightValue) tourHeightValue.textContent = `${heightVal}m`;
-        setTourSettings({ height: heightVal });
-        tourHeightSlider.addEventListener('input', (e) => {
-            const val = parseInt(e.target.value, 10);
-            if (tourHeightValue) tourHeightValue.textContent = `${val}m`;
-            setTourSettings({ height: val });
+    document.querySelectorAll('.camera-preset-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const preset = CAMERA_PRESETS[btn.dataset.preset];
+            if (!preset) return;
+            setTourSettings(preset);
+            syncCameraControlsFromSettings();
             updateUrlState();
         });
-    }
+    });
 
-    if (tourRangeSlider) {
-        const rangeVal = urlState?.cameraRange !== null && urlState?.cameraRange !== undefined ? urlState.cameraRange : 760;
-        tourRangeSlider.value = rangeVal.toString();
-        if (tourRangeValue) tourRangeValue.textContent = `${rangeVal}m`;
-        setTourSettings({ range: rangeVal });
-        tourRangeSlider.addEventListener('input', (e) => {
-            const val = parseInt(e.target.value, 10);
-            if (tourRangeValue) tourRangeValue.textContent = `${val}m`;
-            setTourSettings({ range: val });
-            updateUrlState();
-        });
-    }
+    followCameraSpeedSlider?.addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        setFollowCameraSpeed(val);
+        syncSpeedPills(val);
+        updateUrlState();
+    });
 
-    if (tourTiltSlider) {
-        const tiltVal = urlState?.cameraTilt !== null && urlState?.cameraTilt !== undefined ? urlState.cameraTilt : 64;
-        tourTiltSlider.value = tiltVal.toString();
-        if (tourTiltValue) tourTiltValue.textContent = `${tiltVal}°`;
-        setTourSettings({ tilt: tiltVal });
-        tourTiltSlider.addEventListener('input', (e) => {
-            const val = parseInt(e.target.value, 10);
-            if (tourTiltValue) tourTiltValue.textContent = `${val}°`;
-            setTourSettings({ tilt: val });
-            updateUrlState();
-        });
-    }
+    tourHeightSlider?.addEventListener('input', (e) => {
+        const val = parseInt(e.target.value, 10);
+        setTourSettings({ height: val });
+        syncCameraControlsFromSettings();
+        updateUrlState();
+    });
 
-    if (tourSmoothnessSlider) {
-        const smoothnessVal = urlState?.cameraSmoothness !== null && urlState?.cameraSmoothness !== undefined ? urlState.cameraSmoothness : 0.18;
-        tourSmoothnessSlider.value = smoothnessVal.toString();
-        if (tourSmoothnessValue) tourSmoothnessValue.textContent = smoothnessVal.toFixed(2);
-        setTourSettings({ smoothness: smoothnessVal });
-        tourSmoothnessSlider.addEventListener('input', (e) => {
-            const val = parseFloat(e.target.value);
-            if (tourSmoothnessValue) tourSmoothnessValue.textContent = val.toFixed(2);
-            setTourSettings({ smoothness: val });
-            updateUrlState();
-        });
-    }
+    tourRangeSlider?.addEventListener('input', (e) => {
+        const val = parseInt(e.target.value, 10);
+        setTourSettings({ range: val });
+        syncCameraControlsFromSettings();
+        updateUrlState();
+    });
+
+    tourTiltSlider?.addEventListener('input', (e) => {
+        const val = parseInt(e.target.value, 10);
+        setTourSettings({ tilt: val });
+        syncCameraControlsFromSettings();
+        updateUrlState();
+    });
+
+    tourSmoothnessSlider?.addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        setTourSettings({ smoothness: val });
+        syncCameraControlsFromSettings();
+        updateUrlState();
+    });
+
+    syncCameraControlsFromSettings();
 }
 
 function setInitialDateInputs(urlState) {
@@ -1944,7 +1978,7 @@ function setInitialDateInputs(urlState) {
 
     if (startDateInput) startDateInput.value = urlState?.startDate || formatDate(ninetyDaysAgo);
     if (endDateInput) endDateInput.value = urlState?.endDate || formatDate(tomorrow);
+    if (activityCountInput && urlState?.count) activityCountInput.value = String(urlState.count);
 }
 
-// --- Start Application ---
 initApp();

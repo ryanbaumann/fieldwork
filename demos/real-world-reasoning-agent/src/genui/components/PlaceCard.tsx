@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type FC } from 'react';
 import type { ComponentNode, Dynamic } from '../protocol';
 import { resolveDynamic } from '../protocol';
 import type { SurfaceState } from '../store';
+import { useAtlas } from '@/state/store';
 import { lib } from '@/services/maps';
 import { USAGE_ATTRIBUTION_ID } from '@/lib/config';
 import { normalizePlaceId } from '@/lib/mapsUrl';
@@ -24,6 +25,11 @@ export const PlaceCard: FC<{
   defaultOrientation,
 }) => {
   const rawPlaceId = resolveDynamic(node.placeId as Dynamic<string> | undefined, surface.dataModel, scope);
+  const rawTitle = resolveDynamic(
+    (node.title ?? node.label) as Dynamic<string> | undefined,
+    surface.dataModel,
+    scope,
+  );
   const orientationRaw = resolveDynamic(node.orientation as Dynamic<string> | undefined, surface.dataModel, scope);
   const fallbackOrientation =
     defaultOrientation ?? (node.component === 'PlaceDetailsCompact' ? 'horizontal' : 'vertical');
@@ -33,7 +39,15 @@ export const PlaceCard: FC<{
       : fallbackOrientation;
 
   const placeId = normalizePlaceId(rawPlaceId);
+  const markerTitle = useAtlas(
+    (s) => s.markers.find((m) => normalizePlaceId(m.placeId) === placeId)?.title,
+  );
   if (!placeId) return null;
+
+  const placeTitle = (typeof rawTitle === 'string' && rawTitle.trim())
+    || (typeof markerTitle === 'string' && markerTitle.trim())
+    || '';
+  const askPrompt = placeTitle ? `Tell me more about ${placeTitle}` : `Tell me more about place ${placeId}`;
 
   return (
     <div className={`genui-placecard genui-placecard--${orientation}`}>
@@ -51,7 +65,7 @@ export const PlaceCard: FC<{
           className="genui-btn genui-btn--borderless"
           onClick={() =>
             dispatchSurfaceAction(
-              buildAction('send_prompt', surface, node.id, { prompt: 'Tell me more about this place' }),
+              buildAction('send_prompt', surface, node.id, { prompt: askPrompt }),
             )
           }
         >

@@ -5,6 +5,7 @@ import { getGeminiCredentialSnapshot, subscribeGeminiCredential } from '@/ai/cli
 import type { LatLng } from '@/lib/types';
 import { useAtlas } from '@/state/store';
 import { startExplorerJourney } from '@/explorer/controller';
+import { sendToCopilot } from '@/ai/session';
 import { preflightCapabilities, resolveMissionMode, type CapabilityStatus } from './capabilityPreflight';
 import { useGenui } from '@/genui/store';
 
@@ -20,6 +21,7 @@ type LocationState = 'sample' | 'locating' | 'using' | 'error';
 export function Landing() {
   const dismissed = useAtlas((state) => state.landingDismissed);
   const cityId = useAtlas((state) => state.cityId);
+  const cities = useAtlas((state) => state.cities);
   const apiHealth = useAtlas((state) => state.apiHealth);
   const setKeyDialogOpen = useAtlas((state) => state.setKeyDialogOpen);
   const [goal, setGoal] = useState('');
@@ -35,10 +37,15 @@ export function Landing() {
   const [online, setOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine !== false);
   const promptRef = useRef<HTMLTextAreaElement>(null);
 
+  const activeCity = cities.find((c) => c.id === cityId) ?? cities[0];
+
   useEffect(() => {
+    if (dismissed) return;
     const controller = new AbortController();
     let active = true;
-    setCapabilities(null);
+    setCapabilities((prev) =>
+      prev ? { ...prev, apiHealth, mode: resolveMissionMode({ ...prev, apiHealth }) } : null,
+    );
     void preflightCapabilities(
       Boolean(GMP_BROWSER_KEY),
       apiHealth,
@@ -63,7 +70,7 @@ export function Landing() {
       active = false;
       controller.abort();
     };
-  }, [apiHealth, credential.epoch, credential.source, online]);
+  }, [apiHealth, credential.epoch, credential.source, dismissed, online]);
 
   useEffect(() => {
     const updateOnline = () => setOnline(navigator.onLine !== false);
@@ -88,7 +95,21 @@ export function Landing() {
       });
       return;
     }
+    const mapDown = !capabilities.browserMaps || capabilities.apiHealth === 'down';
+    if (mapDown && capabilities.gemini && capabilities.online) {
+      const nextGoal = pendingGoal;
+      setPendingGoal(null);
+      useAtlas.getState().dismissLanding();
+      useGenui.getState().clearScenario('scout');
+      sendToCopilot(nextGoal);
+      return;
+    }
     setPendingGoal(null);
+    if (mapDown) {
+      useAtlas.getState().dismissLanding();
+      useGenui.getState().clearScenario('scout');
+      return;
+    }
     if (
       capabilities.browserMaps
       && capabilities.serverMaps
@@ -107,6 +128,18 @@ export function Landing() {
     capabilities?.browserMaps && capabilities.serverMaps && capabilities.online && capabilities.apiHealth === 'ok',
   );
   const needsGemini = mapsReady && capabilities?.gemini === false;
+  const mapUnavailable = Boolean(
+    !GMP_BROWSER_KEY
+    || apiHealth === 'down'
+    || (capabilities && (!capabilities.browserMaps || capabilities.apiHealth === 'down')),
+  );
+  const canRunTextFallback = Boolean(mapUnavailable && capabilities?.gemini && capabilities.online);
+
+  const openWorkspace = () => {
+    setPendingGoal(null);
+    useAtlas.getState().dismissLanding();
+    useGenui.getState().clearScenario('scout');
+  };
 
   const stopUsingLocation = () => {
     setSelectedLocation(null);
@@ -138,16 +171,30 @@ export function Landing() {
   const start = (overrideGoal?: string) => {
     const resolvedGoal = (overrideGoal ?? goal).trim() || DEFAULT_GOAL;
     if (liveStatus === 'checking') {
+      if (mapUnavailable && !(overrideGoal ?? goal).trim()) {
+        openWorkspace();
+        return;
+      }
       setPendingGoal(resolvedGoal);
       return;
     }
-    if (liveStatus !== 'ready') return;
-    startExplorerJourney({
-      goal: resolvedGoal,
-      cityId,
-      mode: 'live',
-      location: selectedLocation ?? undefined,
-    });
+    if (liveStatus === 'ready') {
+      startExplorerJourney({
+        goal: resolvedGoal,
+        cityId,
+        mode: 'live',
+        location: selectedLocation ?? undefined,
+      });
+      return;
+    }
+    if (canRunTextFallback) {
+      openWorkspace();
+      sendToCopilot(resolvedGoal);
+      return;
+    }
+    if (mapUnavailable) {
+      openWorkspace();
+    }
   };
 
   const submitOrConnect = (overrideGoal?: string) => {
@@ -163,9 +210,31 @@ export function Landing() {
     submitOrConnect(starter);
   };
 
+  const launchDisabled = liveStatus !== 'ready' && !needsGemini && !mapUnavailable;
+  const launchLabel =
+    liveStatus === 'ready' || canRunTextFallback
+      ? 'Go'
+      : liveStatus === 'checking'
+        ? 'Checking services'
+        : needsGemini
+          ? 'Connect Gemini key'
+          : mapUnavailable
+            ? 'Open workspace'
+            : 'Unavailable';
+
   return (
     <div className="atlas-cold-open">
       <div className="atlas-cold-open__scrim" />
+      <header className="atlas-landing-bar">
+        <a
+          className="atlas-statusbar__home"
+          href="/"
+          aria-label="Back to Fieldwork"
+        >
+          <span aria-hidden="true">←</span>
+          <span>Fieldwork</span>
+        </a>
+      </header>
       <main className="atlas-cold-open__content">
         <h1 id="atlas-landing-heading" className="atlas-cold-open__title">
           What do you want to do?
@@ -176,6 +245,7 @@ export function Landing() {
             <textarea
               ref={promptRef}
               aria-labelledby="atlas-landing-heading"
+              placeholder={`Coffee within a 10-min walk in ${activeCity.name}`}
               value={goal}
               onChange={(event) => setGoal(event.target.value)}
               onKeyDown={(event) => {
@@ -195,8 +265,29 @@ export function Landing() {
             </p>
           ) : null}
 
+          {mapUnavailable ? (
+            <p className="mission-fallback-note" role="status">
+              {canRunTextFallback
+                ? 'Interactive map is unavailable in this browser. Ask a question below or open the workspace to continue.'
+                : 'Interactive map is unavailable right now. Open the workspace to continue.'}
+            </p>
+          ) : null}
+
           <div className="mission-toolbar">
             <div className="mission-toolbar__left">
+              <select
+                className="mission-pill mission-pill--city"
+                value={cityId}
+                onChange={(event) => useAtlas.getState().setCityId(event.target.value)}
+                aria-label="City"
+              >
+                {cities.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+
               <button
                 type="button"
                 className={`mission-pill${locationState === 'using' ? ' is-active' : ''}`}
@@ -225,44 +316,35 @@ export function Landing() {
               <button
                 type="button"
                 className="mission-pill"
-                onClick={() => {
-                  useAtlas.getState().dismissLanding();
-                  useGenui.getState().clearScenario('scout');
-                }}
-                aria-label="Open map"
-                title="Open map"
+                onClick={openWorkspace}
+                aria-label={mapUnavailable ? 'Open workspace' : 'Open map'}
+                title={mapUnavailable ? 'Open workspace' : 'Open map'}
               >
                 <MapIcon size={15} aria-hidden="true" />
-                <span>Map</span>
+                <span>{mapUnavailable ? 'Workspace' : 'Map'}</span>
               </button>
 
-              <button
-                type="button"
-                className={`mission-pill mission-pill--icon${credential.source === 'byok' ? ' is-active' : ''}`}
-                onClick={() => setKeyDialogOpen(true)}
-                aria-label="Gemini API key"
-                title={credential.source === 'byok' ? 'Manage personal Gemini API key' : 'Use personal Gemini API key'}
-              >
-                <KeyRound size={15} aria-hidden="true" />
-              </button>
+              {needsGemini ? (
+                <button
+                  type="button"
+                  className={`mission-pill mission-pill--icon${credential.source === 'byok' ? ' is-active' : ''}`}
+                  onClick={() => setKeyDialogOpen(true)}
+                  aria-label="Gemini API key"
+                  title="Use personal Gemini API key"
+                >
+                  <KeyRound size={15} aria-hidden="true" />
+                </button>
+              ) : null}
             </div>
 
             <button
               type="button"
               className="mission-launch"
               onClick={() => submitOrConnect()}
-              disabled={liveStatus !== 'ready' && !needsGemini}
-              aria-label={
-                liveStatus === 'ready'
-                  ? 'Go'
-                  : liveStatus === 'checking'
-                    ? 'Checking services'
-                    : needsGemini
-                      ? 'Connect Gemini key'
-                      : 'Unavailable'
-              }
+              disabled={launchDisabled}
+              aria-label={launchLabel}
             >
-              {liveStatus === 'ready' ? (
+              {liveStatus === 'ready' || canRunTextFallback ? (
                 <ArrowRight size={18} aria-hidden="true" />
               ) : liveStatus === 'checking' ? (
                 '…'
@@ -270,6 +352,8 @@ export function Landing() {
                 <>
                   Connect key <KeyRound size={15} aria-hidden="true" />
                 </>
+              ) : mapUnavailable ? (
+                'Open workspace'
               ) : (
                 'Unavailable'
               )}
@@ -284,7 +368,7 @@ export function Landing() {
               type="button"
               className="mission-starter"
               onClick={() => runStarter(starter)}
-              disabled={liveStatus === 'unavailable' && !needsGemini}
+              disabled={liveStatus === 'unavailable' && !needsGemini && !canRunTextFallback}
             >
               {starter}
             </button>

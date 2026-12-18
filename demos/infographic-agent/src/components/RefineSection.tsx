@@ -7,16 +7,16 @@ interface RefineSectionProps {
 }
 
 const REFINE_PRESETS = [
-  'Enhance typography contrast and make headlines bolder',
-  'Shift color scheme to deep slate with cyan accents',
-  'Add clear section dividers and callout badges',
-  'Simplify data visual blocks for cleaner readability',
+  'Bolder headlines',
+  'Lighter background',
+  'Clearer dividers',
+  'Simpler layout',
 ];
 
 export const RefineSection: React.FC<RefineSectionProps> = ({ onRefine, isRefining }) => {
   const [instruction, setInstruction] = useState('');
 
-  const handleSub = (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!instruction.trim() || isRefining) return;
     onRefine(instruction.trim());
@@ -24,20 +24,20 @@ export const RefineSection: React.FC<RefineSectionProps> = ({ onRefine, isRefini
   };
 
   return (
-    <div className="panel-card" style={{ marginTop: '1.5rem' }}>
-      <div className="panel-title">
-        <Sparkles size={16} color="#3b82f6" />
-        <span>Iterative Design Refinement</span>
-      </div>
+    <section className="panel-card" aria-labelledby="refine-heading">
+      <h2 id="refine-heading" className="panel-title">
+        <Sparkles size={16} className="accent-icon" aria-hidden="true" />
+        <span>Refine</span>
+      </h2>
 
-      <p style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)', marginBottom: '0.875rem' }}>
-        Request specific visual or structural edits while preserving the core infographic layout.
+      <p className="section-desc">
+        Request targeted visual or layout adjustments while keeping the existing structure.
       </p>
 
-      <div className="starters-row" style={{ marginBottom: '0.875rem' }}>
-        {REFINE_PRESETS.map((preset, idx) => (
+      <div className="starters-row refine-chips" role="group" aria-label="Quick refinement presets">
+        {REFINE_PRESETS.map((preset) => (
           <button
-            key={idx}
+            key={preset}
             type="button"
             className="starter-chip"
             onClick={() => setInstruction(preset)}
@@ -48,26 +48,34 @@ export const RefineSection: React.FC<RefineSectionProps> = ({ onRefine, isRefini
         ))}
       </div>
 
-      <form onSubmit={handleSub} style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-        <input
-          type="text"
-          className="form-input"
-          style={{ flex: '1 1 240px' }}
-          placeholder="Describe changes (e.g., make the charts larger, use emerald accents)..."
-          value={instruction}
-          onChange={(e) => setInstruction(e.target.value)}
-          disabled={isRefining}
-        />
+      <form onSubmit={handleSubmit} className="refine-form">
+        <div className="refine-input-wrap">
+          <label htmlFor="refine-input" className="sr-only">
+            Refinement instruction
+          </label>
+          <input
+            id="refine-input"
+            type="text"
+            className="form-input"
+            placeholder="Describe edits (e.g. larger chart labels, higher contrast)..."
+            value={instruction}
+            onChange={(e) => setInstruction(e.target.value)}
+            disabled={isRefining}
+          />
+        </div>
         <button
           type="submit"
-          className="btn-primary"
-          style={{ width: 'auto', padding: '0.625rem 1.25rem' }}
+          className="btn-primary btn-primary-compact"
           disabled={isRefining || !instruction.trim()}
         >
-          <RefreshCw size={14} className={isRefining ? 'spinner' : ''} style={{ animation: isRefining ? 'spin 1s linear infinite' : 'none' }} />
-          <span>{isRefining ? 'Refining...' : 'Apply Edit'}</span>
+          <RefreshCw
+            size={14}
+            className={isRefining ? 'icon-spin' : undefined}
+            aria-hidden="true"
+          />
+          <span>{isRefining ? 'Refining…' : 'Apply edit'}</span>
         </button>
       </form>
-    </div>
+    </section>
   );
 };

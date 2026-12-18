@@ -2,221 +2,241 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Voice &amp; Editorial Studio | Fieldwork</title>
-  <meta name="description" content="Compare saved voice examples, try simple text cleanup, and export an editing pair. This browser demo does not run or train a model.">
+  <meta name="description" content="Compare saved Gemma 4 fine-tuning examples, test simple draft cleanup, and inspect training loss curves. Browser only, no live model.">
   <link rel="stylesheet" href="/src/styles.css">
 </head>
 <body>
-  <main class="app-container">
+  <a href="#main-content" class="skip-link">Skip to content</a>
+
+  <div class="app-shell">
     <header class="app-header">
       <a href="/" class="back-link" id="nav-back-home">← Fieldwork</a>
-      <div class="title-row">
-        <div>
-          <h1 class="app-title">Voice &amp; Editorial Studio</h1>
-          <p class="app-subtitle">Compare saved examples, inspect writing patterns, and export an editing pair. This demo does not run or train a model.</p>
-        </div>
-        <div class="header-badges">
-          <span class="badge active" id="badge-model">Fixture examples</span>
-          <span class="badge emerald" id="badge-hw">Browser only</span>
-          <span class="badge" id="badge-optiq">No model connected</span>
-        </div>
-      </div>
+      <h1 class="app-title">Voice &amp; Editorial Studio</h1>
+      <p class="app-subtitle">Saved Gemma 4 fine-tuning examples. Browser only, no live model.</p>
     </header>
 
-    <!-- Nav Tabs -->
-    <nav class="nav-tabs" aria-label="Studio navigation">
-      <button class="tab-btn active" data-tab="arena" id="tab-btn-arena" aria-pressed="true">Blind Arena</button>
-      <button class="tab-btn" data-tab="scrubber" id="tab-btn-scrubber" aria-pressed="false">Dictation &amp; Pair Scrubber</button>
-      <button class="tab-btn" data-tab="analytics" id="tab-btn-analytics" aria-pressed="false">Loss &amp; Memory Analytics</button>
+    <nav class="nav-wrap" aria-label="Studio sections">
+      <div class="nav-tabs" role="tablist" aria-label="Studio views">
+        <button type="button" class="tab-btn active" role="tab" id="tab-arena" data-tab="arena" aria-selected="true" aria-controls="arena-panel" tabindex="0">Compare</button>
+        <button type="button" class="tab-btn" role="tab" id="tab-scrubber" data-tab="scrubber" aria-selected="false" aria-controls="scrubber-panel" tabindex="-1">Cleanup</button>
+        <button type="button" class="tab-btn" role="tab" id="tab-analytics" data-tab="analytics" aria-selected="false" aria-controls="analytics-panel" tabindex="-1">Runs</button>
+      </div>
     </nav>
 
-    <!-- Tab 1: Blind Arena -->
-    <section class="tab-panel active" id="arena-panel">
-      <div class="arena-header">
-        <div class="prompt-selector-row">
-          <div class="select-group">
-            <label for="prompt-select">Select example prompt:</label>
-            <select class="custom-select" id="prompt-select"></select>
-          </div>
-          <button class="btn-secondary" id="btn-next-prompt">Next Prompt →</button>
-        </div>
-        <div class="prompt-box">
-          <span class="task-tag" id="current-task-tag">Task</span>
-          <span id="current-prompt-text">Loading prompt...</span>
-        </div>
-      </div>
+    <main id="main-content" tabindex="-1">
+      <!-- Tab 1: Blind Compare -->
+      <section class="tab-panel active" role="tabpanel" id="arena-panel" aria-labelledby="tab-arena">
+        <h2 class="panel-heading">Blind model comparison</h2>
 
-      <div class="arena-grid">
-        <!-- Model Alpha Card -->
-        <div class="model-card" id="card-a">
-          <div>
-            <div class="card-top">
-              <span class="blind-label">Model Alpha</span>
-              <span class="revealed-name" id="revealed-name-a">Blind Evaluation</span>
+        <div class="arena-header">
+          <div class="prompt-selector-row">
+            <div class="select-group">
+              <label for="prompt-select">Prompt</label>
+              <select class="custom-select" id="prompt-select"></select>
             </div>
-            <div class="model-output-text" id="output-a">Generating output...</div>
+            <div class="selector-meta">
+              <span class="arena-tally" id="arena-tally" aria-live="polite">1 / 8</span>
+              <button type="button" class="btn-secondary btn-next" id="btn-next-prompt">Next →</button>
+            </div>
           </div>
-          <div>
-            <div class="metrics-strip">
+          <div class="prompt-box">
+            <span class="task-tag" id="current-task-tag">Task</span>
+            <span id="current-prompt-text">Loading saved example...</span>
+          </div>
+        </div>
+
+        <div class="arena-grid">
+          <!-- Output A -->
+          <article class="model-card" id="card-a">
+            <div class="card-body">
+              <div class="card-top">
+                <h3 class="blind-label">Output A</h3>
+                <div class="card-badges" id="badges-a">
+                  <span class="status-pill">Hidden</span>
+                </div>
+              </div>
+              <div class="model-output-text" id="output-a">Loading saved example...</div>
+            </div>
+            <div class="card-footer">
+              <div class="metrics-strip" id="metrics-a" hidden>
+                <div class="metric-item">
+                  <div class="metric-val" id="stdev-a">–</div>
+                  <div class="metric-label">Sentence mix</div>
+                </div>
+                <div class="metric-item">
+                  <div class="metric-val" id="emdash-a">0</div>
+                  <div class="metric-label">Em-Dashes</div>
+                </div>
+                <div class="metric-item">
+                  <div class="metric-val" id="buzzwords-a">0</div>
+                  <div class="metric-label">Buzzwords</div>
+                </div>
+              </div>
+              <div class="vote-section">
+                <button type="button" class="btn-vote" id="vote-a" aria-pressed="false">Pick A</button>
+              </div>
+            </div>
+          </article>
+
+          <!-- Output B -->
+          <article class="model-card" id="card-b">
+            <div class="card-body">
+              <div class="card-top">
+                <h3 class="blind-label">Output B</h3>
+                <div class="card-badges" id="badges-b">
+                  <span class="status-pill">Hidden</span>
+                </div>
+              </div>
+              <div class="model-output-text" id="output-b">Loading saved example...</div>
+            </div>
+            <div class="card-footer">
+              <div class="metrics-strip" id="metrics-b" hidden>
+                <div class="metric-item">
+                  <div class="metric-val" id="stdev-b">–</div>
+                  <div class="metric-label">Sentence mix</div>
+                </div>
+                <div class="metric-item">
+                  <div class="metric-val" id="emdash-b">0</div>
+                  <div class="metric-label">Em-Dashes</div>
+                </div>
+                <div class="metric-item">
+                  <div class="metric-val" id="buzzwords-b">0</div>
+                  <div class="metric-label">Buzzwords</div>
+                </div>
+              </div>
+              <div class="vote-section">
+                <button type="button" class="btn-vote" id="vote-b" aria-pressed="false">Pick B</button>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <div class="verdict-box" id="arena-verdict-box" aria-live="polite" data-state="blind">
+          <p class="verdict-placeholder">Pick A or B to vote blind, or reveal labels to inspect style metrics and the saved reference.</p>
+        </div>
+
+        <div class="arena-actions">
+          <button type="button" class="btn-primary" id="btn-reveal">Reveal models</button>
+          <button type="button" class="btn-secondary btn-next" id="btn-next-prompt-bottom">Next →</button>
+        </div>
+      </section>
+
+      <!-- Tab 2: Cleanup -->
+      <section class="tab-panel" role="tabpanel" id="scrubber-panel" aria-labelledby="tab-scrubber" hidden>
+        <h2 class="panel-heading">Draft cleanup &amp; pair export</h2>
+
+        <div class="quick-templates" role="group" aria-label="Sample templates">
+          <span class="templates-label">Samples:</span>
+          <button type="button" class="template-chip" aria-pressed="true" data-sample="um, so basically I just wanted to say we kind of saw traces blow up because someone added an extra field mask on place details. it sort of quadrupled our bills.">Voice memo</button>
+          <button type="button" class="template-chip" aria-pressed="false" data-sample="We are pleased to announce our cutting-edge platform, designed to revolutionize developer workflows and leverage synergy across teams.">PR announcement</button>
+          <button type="button" class="template-chip" aria-pressed="false" data-sample="It is hypothesized that developer experience enhancements yield statistically significant retention gains — which represents a mission-critical paradigm shift.">Academic jargon</button>
+        </div>
+
+        <div class="scrubber-grid">
+          <!-- Input Pane -->
+          <div class="editor-pane">
+            <div class="pane-header">
+              <label class="pane-title" for="scrubber-input">Input draft</label>
+            </div>
+            <textarea class="editor-textarea" id="scrubber-input" placeholder="Type or paste rough dictation, corporate announcements, or messy drafts..."></textarea>
+            <button type="button" class="btn-secondary" id="btn-scrub">Clean draft →</button>
+            <p class="pane-note">Applies deterministic text rules for fillers, buzzwords, and em-dashes. Review meaning before exporting.</p>
+          </div>
+
+          <!-- Output & Edit Pane -->
+          <div class="editor-pane">
+            <div class="pane-header">
+              <label class="pane-title" for="scrubber-output">Edited output</label>
+            </div>
+            <textarea class="editor-textarea" id="scrubber-output" placeholder="Cleaned output appears here. Edit directly before exporting..."></textarea>
+
+            <div class="metrics-strip metrics-strip--quad">
               <div class="metric-item">
-                <div class="metric-val" id="stdev-a">0</div>
-                <div class="metric-label">Rhythm StDev</div>
+                <div class="metric-val" id="scrub-words">0</div>
+                <div class="metric-label">Words</div>
               </div>
               <div class="metric-item">
-                <div class="metric-val" id="emdash-a">0</div>
+                <div class="metric-val" id="scrub-stdev">–</div>
+                <div class="metric-label">Sentence mix</div>
+              </div>
+              <div class="metric-item">
+                <div class="metric-val" id="scrub-emdashes">0</div>
                 <div class="metric-label">Em-Dashes</div>
               </div>
               <div class="metric-item">
-                <div class="metric-val" id="buzzwords-a">0</div>
+                <div class="metric-val" id="scrub-buzzwords">0</div>
                 <div class="metric-label">Buzzwords</div>
               </div>
             </div>
-            <div class="vote-section">
-              <button class="btn-vote" id="vote-a">Vote Model Alpha</button>
+
+            <p class="flagged-buzzwords" id="scrub-buzzword-list" aria-live="polite">No flagged buzzwords</p>
+
+            <div class="rhythm-chart">
+              <div class="rhythm-title">Sentence length spread</div>
+              <div class="sentence-bars" id="rhythm-bars" role="img" aria-label="No sentences analyzed yet."></div>
+            </div>
+
+            <div class="export-actions">
+              <button type="button" class="btn-primary btn-full" id="btn-export-pair">Export JSONL pair</button>
+              <p class="export-status" id="export-status" role="status" aria-live="polite"></p>
             </div>
           </div>
         </div>
+      </section>
 
-        <!-- Model Beta Card -->
-        <div class="model-card" id="card-b">
-          <div>
-            <div class="card-top">
-              <span class="blind-label">Model Beta</span>
-              <span class="revealed-name" id="revealed-name-b">Blind Evaluation</span>
-            </div>
-            <div class="model-output-text" id="output-b">Generating output...</div>
+      <!-- Tab 3: Training Runs -->
+      <section class="tab-panel" role="tabpanel" id="analytics-panel" aria-labelledby="tab-analytics" hidden>
+        <h2 class="panel-heading">Training runs &amp; loss convergence</h2>
+
+        <div class="analytics-card">
+          <h3 class="card-heading">Validation loss across rounds</h3>
+          <p class="card-subtitle">Checked-in values from saved MLX QLoRA training logs (not measured in this browser). Log-scale Y axis highlights convergence below 2.0.</p>
+          <div class="chart-wrapper">
+            <svg class="loss-chart" id="loss-chart" viewBox="0 0 720 260" role="img" aria-label="Validation loss curves across four training rounds"></svg>
           </div>
-          <div>
-            <div class="metrics-strip">
-              <div class="metric-item">
-                <div class="metric-val" id="stdev-b">0</div>
-                <div class="metric-label">Rhythm StDev</div>
-              </div>
-              <div class="metric-item">
-                <div class="metric-val" id="emdash-b">0</div>
-                <div class="metric-label">Em-Dashes</div>
-              </div>
-              <div class="metric-item">
-                <div class="metric-val" id="buzzwords-b">0</div>
-                <div class="metric-label">Buzzwords</div>
-              </div>
-            </div>
-            <div class="vote-section">
-              <button class="btn-vote" id="vote-b">Vote Model Beta</button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="prompt-box" id="arena-verdict-box" aria-live="polite" style="display: none; margin-bottom: 1.5rem; background: var(--bg-surface);"></div>
-
-      <div class="arena-actions">
-        <button class="btn-primary" id="btn-reveal">Reveal Saved Model Labels</button>
-      </div>
-    </section>
-
-    <!-- Tab 2: Dictation & Pair Scrubber -->
-    <section class="tab-panel" id="scrubber-panel">
-      <div class="quick-templates">
-        <span style="font-size: 0.75rem; color: var(--text-muted); align-self: center; margin-right: 0.5rem;">Sample Templates:</span>
-        <button class="template-chip" data-sample="so basically we saw traces blow up because someone added an extra field mask on place details and it quadrupled our bills.">Voice Memo Dictation</button>
-        <button class="template-chip" data-sample="We are pleased to announce our cutting-edge platform, designed to revolutionize developer workflows and leverage synergy across teams.">Corporate PR Announcement</button>
-        <button class="template-chip" data-sample="It is hypothesized that developer experience enhancements yield statistically significant retention gains — which represents a mission-critical paradigm shift.">Academic and Jargon Draft</button>
-      </div>
-
-      <div class="scrubber-grid">
-        <!-- Input Pane -->
-        <div class="editor-pane">
-          <div class="pane-header">
-            <label class="pane-title" for="scrubber-input">Input draft</label>
-          </div>
-          <textarea class="editor-textarea" id="scrubber-input" placeholder="Type or paste rough dictation, corporate announcements, or messy bullet points..."></textarea>
-          <button class="btn-secondary" id="btn-scrub">Apply simple text cleanup →</button>
-          <p class="app-subtitle">Replaces a few common phrases and punctuation marks. Review the meaning before exporting.</p>
+          <ul class="chart-legend" id="loss-chart-legend"></ul>
         </div>
 
-        <!-- Output & Edit Pane -->
-        <div class="editor-pane">
-          <div class="pane-header">
-            <label class="pane-title" for="scrubber-output">Editable output</label>
-          </div>
-          <textarea class="editor-textarea" id="scrubber-output" placeholder="Edited output will appear here. You can refine and polish before exporting..."></textarea>
-          
-          <div class="metrics-strip">
-            <div class="metric-item">
-              <div class="metric-val" id="scrub-words">0</div>
-              <div class="metric-label">Words</div>
-            </div>
-            <div class="metric-item">
-              <div class="metric-val" id="scrub-stdev">0</div>
-              <div class="metric-label">Rhythm StDev</div>
-            </div>
-            <div class="metric-item">
-              <div class="metric-val" id="scrub-emdashes">0</div>
-              <div class="metric-label">Em-Dashes</div>
-            </div>
-            <div class="metric-item">
-              <div class="metric-val" id="scrub-buzzwords">0</div>
-              <div class="metric-label">Buzzwords</div>
-            </div>
-          </div>
-
-          <div class="rhythm-chart">
-            <div class="rhythm-title">Sentence Length Rhythm Spectrum</div>
-            <div class="sentence-bars" id="rhythm-bars"></div>
-          </div>
-
-          <div style="margin-top: 1rem; display: flex; gap: 0.75rem;">
-            <button class="btn-primary" id="btn-export-pair" style="width: 100%;">Export Pair to JSONL</button>
+        <div class="analytics-card">
+          <h3 class="card-heading">Saved training summaries</h3>
+          <div class="table-container">
+            <table class="loss-table">
+              <thead>
+                <tr>
+                  <th scope="col">Round</th>
+                  <th scope="col">Model</th>
+                  <th scope="col">Val loss</th>
+                  <th scope="col">Peak memory</th>
+                  <th scope="col">Notes</th>
+                </tr>
+              </thead>
+              <tbody id="training-runs-tbody"></tbody>
+            </table>
           </div>
         </div>
-      </div>
-    </section>
 
-    <!-- Tab 3: Loss & Memory Analytics -->
-    <section class="tab-panel" id="analytics-panel">
-      <div class="analytics-card">
-        <h2 class="card-heading">Saved training summaries</h2>
-        <p class="app-subtitle">These values are checked-in examples, not measurements collected by this page. Verify them against retained run logs before using them as benchmark evidence.</p>
-        <div class="table-container">
-          <table class="loss-table">
-            <thead>
-              <tr>
-                <th>Iteration Round</th>
-                <th>Base Architecture</th>
-                <th>Loss Convergence</th>
-                <th>Peak Unified Memory</th>
-                <th>Key Implementation Learning</th>
-              </tr>
-            </thead>
-            <tbody id="training-runs-tbody"></tbody>
-          </table>
+        <div class="analytics-card">
+          <h3 class="card-heading">Example local training setup</h3>
+          <dl class="spec-strip">
+            <div class="spec-item">
+              <dt>Hardware</dt>
+              <dd>Apple M4 Pro (48 GB) · 273 GB/s memory bandwidth · ~36 GB safe Metal allocation</dd>
+            </div>
+            <div class="spec-item">
+              <dt>Model</dt>
+              <dd>Gemma 4 26B-A4B MoE · 25.2B total / 3.8B active per token · ~45–55 tok/s in 4-bit</dd>
+            </div>
+            <div class="spec-item">
+              <dt>LoRA</dt>
+              <dd>QLoRA Rank 16, Scale 32.0, 16 layers · <code>--mask-prompt</code> completion-only loss</dd>
+            </div>
+          </dl>
         </div>
-      </div>
-
-      <div class="analytics-card">
-        <h2 class="card-heading">Example local training setup</h2>
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem; color: var(--text-secondary); font-size: 0.9rem;">
-          <div style="background: var(--bg-primary); padding: 1rem; border-radius: 0.5rem;">
-            <strong style="color: var(--text-primary);">Apple M4 Pro (48GB)</strong><br>
-            273 GB/s Memory Bandwidth<br>
-            Safe Metal allocation: ~36 GB
-          </div>
-          <div style="background: var(--bg-primary); padding: 1rem; border-radius: 0.5rem;">
-            <strong style="color: var(--text-primary);">Gemma 4 26B-A4B MoE</strong><br>
-            25.2B total / 3.8B active per token<br>
-            Inference: ~45–55 tok/s in 4-bit
-          </div>
-          <div style="background: var(--bg-primary); padding: 1rem; border-radius: 0.5rem;">
-            <strong style="color: var(--text-primary);">QLoRA Strategy</strong><br>
-            Rank 16, Scale 32.0, 16 Layers<br>
-            `--mask-prompt` completion-only loss
-          </div>
-        </div>
-      </div>
-    </section>
-  </main>
+      </section>
+    </main>
+  </div>
 
   <script type="module" src="/src/main.js"></script>
 </body>

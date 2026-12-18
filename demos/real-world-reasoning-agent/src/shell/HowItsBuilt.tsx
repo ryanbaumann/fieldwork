@@ -1,21 +1,37 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import { X } from 'lucide-react';
 import { useAtlas } from '@/state/store';
 import { SCENARIOS } from '@/scenarios/registry';
 import { COMMON_TOOLS } from '@/ai/tools/common';
 import { composeSystemPrompt } from '@/ai/prompts';
 import { DEFAULT_CITY_PRESET } from '@/lib/cities';
+import { useModalFocusTrap } from '@/shell/useModalFocusTrap';
 
 /**
  * The "fork-me" moment: one click reveals that the active journey is literally a
  * system prompt plus typed tools, policies, reusable orchestration, and generated surfaces.
  */
-export function HowItsBuilt({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function HowItsBuilt({
+  open,
+  onClose,
+  returnFocusRef,
+}: {
+  open: boolean;
+  onClose: () => void;
+  returnFocusRef?: RefObject<HTMLElement | null>;
+}) {
   const scenario = useAtlas((s) => s.activeScenario);
   const cityId = useAtlas((s) => s.cityId);
   const cities = useAtlas((s) => s.cities);
   const mod = SCENARIOS[scenario];
   const city = cities.find((c) => c.id === cityId) ?? DEFAULT_CITY_PRESET;
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+
+  useModalFocusTrap(open, dialogRef, {
+    initialFocusRef: closeBtnRef,
+    returnFocusRef,
+  });
 
   useEffect(() => {
     if (!open) return;
@@ -37,6 +53,7 @@ export function HowItsBuilt({ open, onClose }: { open: boolean; onClose: () => v
   return (
     <div
       role="dialog"
+      aria-modal="true"
       aria-label="How this journey is built"
       onClick={onClose}
       style={{
@@ -53,6 +70,8 @@ export function HowItsBuilt({ open, onClose }: { open: boolean; onClose: () => v
       }}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
         className="glass panel-scroll"
         style={{
@@ -60,7 +79,7 @@ export function HowItsBuilt({ open, onClose }: { open: boolean; onClose: () => v
           borderRadius: 20,
           padding: 18,
           width: 'min(640px, 94vw)',
-          maxHeight: 'min(calc(100vh - 48px), 900px)',
+          maxHeight: 'min(calc(100dvh - 48px), 900px)',
           display: 'flex',
           flexDirection: 'column',
           gap: 14,
@@ -79,6 +98,7 @@ export function HowItsBuilt({ open, onClose }: { open: boolean; onClose: () => v
             </div>
           </div>
           <button
+            ref={closeBtnRef}
             type="button"
             onClick={onClose}
             aria-label="Close"
@@ -94,7 +114,7 @@ export function HowItsBuilt({ open, onClose }: { open: boolean; onClose: () => v
               flexShrink: 0,
             }}
           >
-            <X size={17} />
+            <X size={17} aria-hidden="true" />
           </button>
         </div>
 

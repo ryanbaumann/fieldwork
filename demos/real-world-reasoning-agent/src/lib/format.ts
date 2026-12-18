@@ -1,13 +1,13 @@
 /** Human distance from meters. */
 export function fmtDistance(m: number): string {
-  if (!isFinite(m)) return '—';
+  if (!isFinite(m)) return '–';
   if (m < 950) return `${Math.round(m / 10) * 10} m`;
   return `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} km`;
 }
 
 /** Human duration from seconds. */
 export function fmtDuration(s: number): string {
-  if (!isFinite(s)) return '—';
+  if (!isFinite(s)) return '–';
   const min = Math.round(s / 60);
   if (min < 60) return `${min} min`;
   const h = Math.floor(min / 60);

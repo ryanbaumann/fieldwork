@@ -100,4 +100,16 @@ describe('universal explorer runtime', () => {
     expect(counterfactual.places).toEqual(SAMPLE_PLACES);
     expect(revisions.length).toBeGreaterThan(1);
   });
+
+  it('gates the quietness limitation strictly on quietness queries', async () => {
+    const grounding = createExplorerFixture();
+    const quiet = await runExplorer({ ...input, query: 'quiet-work café within 15 minutes' }, { grounding }, () => {});
+    expect(quiet.view.limitations).toContain('Search relevance is not a measured quietness score.');
+
+    const coffee = await runExplorer({ ...input, query: 'Coffee within a 10-minute walk' }, { grounding }, () => {});
+    expect(coffee.view.limitations).not.toContain('Search relevance is not a measured quietness score.');
+
+    const park = await runExplorer({ ...input, query: 'Park or viewpoint within a 15-minute walk' }, { grounding }, () => {});
+    expect(park.view.limitations).not.toContain('Search relevance is not a measured quietness score.');
+  });
 });

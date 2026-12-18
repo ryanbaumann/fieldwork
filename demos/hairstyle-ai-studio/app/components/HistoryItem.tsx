@@ -13,51 +13,60 @@ interface HistoryItemProps {
 export const HistoryItem: React.FC<HistoryItemProps> = ({ item, isSelected, onSelect, onDelete }) => {
   const [confirmDelete, setConfirmDelete] = useState(false);
 
+  const label =
+    item.title?.split(' ').slice(0, 3).join(' ') ||
+    item.prompt.split(/[-:]/)[0].split(' ').slice(0, 3).join(' ') ||
+    'Custom Look';
+
   return (
     <div
-      role="button"
-      tabIndex={0}
-      onClick={() => onSelect(item)}
-      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onSelect(item); }}
-      className={`
-          w-full text-left rounded-xl overflow-hidden border transition-all duration-300 ease-out relative group shadow-sm cursor-pointer hover:scale-[1.02] active:scale-[0.98]
-          ${isSelected
-              ? 'border-primary-500 ring-2 ring-primary-500/30 bg-primary-50/70 dark:bg-primary-900/20 backdrop-blur-md'
-              : 'border-gray-200/50 dark:border-gray-800/50 hover:border-primary-300/80 dark:hover:border-primary-700/80 bg-white/60 dark:bg-gray-800/60 backdrop-blur-sm'}
-      `}
+      className={`group flex items-center gap-1 rounded-xl border p-1 transition-colors ${
+        isSelected
+          ? 'border-primary bg-primary-50/70 dark:border-primary-400 dark:bg-primary-950/40'
+          : 'border-slate-200 bg-white hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700'
+      }`}
     >
-      <div className="flex gap-2 p-1.5">
-          <img src={item.url} alt="Thumbnail" className="w-12 h-12 object-cover rounded-lg bg-gray-100" />
-          <div className="flex-1 min-w-0 flex flex-col justify-center">
-              <div className="text-xs font-semibold text-gray-900 dark:text-white truncate leading-tight tracking-tight">
-                  <MarkdownText text={item.title?.split(' ').slice(0, 2).join(' ') || item.prompt.split(/[-:]/)[0].split(' ').slice(0, 2).join(' ') || "Custom Look"} />
-              </div>
-              <p className="text-[10px] text-gray-500 dark:text-gray-400 mt-0.5">
-                  {new Date(item.timestamp).toLocaleDateString([], {month: 'short', day: 'numeric'})} • {new Date(item.timestamp).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
-              </p>
+      <button
+        type="button"
+        onClick={() => onSelect(item)}
+        aria-pressed={isSelected}
+        className="flex flex-1 min-w-0 min-h-[44px] items-center gap-2.5 rounded-lg p-1 text-left"
+      >
+        <img
+          src={item.url}
+          alt={label}
+          className="h-11 w-11 shrink-0 rounded-lg object-cover bg-slate-100 dark:bg-slate-800"
+        />
+        <div className="flex-1 min-w-0">
+          <div className="text-xs font-semibold text-slate-900 dark:text-white truncate leading-tight">
+            <MarkdownText text={label} />
           </div>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              if (confirmDelete) {
-                onDelete(item.id, e);
-              } else {
-                setConfirmDelete(true);
-                setTimeout(() => setConfirmDelete(false), 3000);
-              }
-            }}
-            className={`absolute top-1 right-1 inline-flex min-w-[44px] min-h-[44px] items-center justify-center text-white rounded-full transition-all duration-300 ${
-              confirmDelete
-                ? 'bg-red-500 opacity-100 scale-105'
-                : 'bg-black/40 hover:bg-red-400 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 backdrop-blur-md'
-            }`}
-            title={confirmDelete ? "Click again to confirm" : "Delete Image"}
-            aria-label={confirmDelete ? "Click again to confirm deletion" : "Delete this look"}
-          >
-            <X size={14} />
-          </button>
-      </div>
+          <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 truncate">
+            {new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+          </p>
+        </div>
+      </button>
+
+      <button
+        type="button"
+        onClick={(e) => {
+          if (confirmDelete) {
+            onDelete(item.id, e);
+          } else {
+            setConfirmDelete(true);
+            window.setTimeout(() => setConfirmDelete(false), 3000);
+          }
+        }}
+        className={`inline-flex min-w-[44px] min-h-[44px] shrink-0 items-center justify-center rounded-lg transition-colors opacity-100 sm:opacity-75 sm:group-hover:opacity-100 sm:focus-visible:opacity-100 ${
+          confirmDelete
+            ? 'bg-red-700 text-white'
+            : 'text-slate-600 hover:bg-red-50 hover:text-red-700 dark:text-slate-300 dark:hover:bg-red-950/40 dark:hover:text-red-300'
+        }`}
+        title={confirmDelete ? 'Tap again to delete' : 'Delete look'}
+        aria-label={confirmDelete ? `Confirm delete ${label}` : `Delete ${label}`}
+      >
+        <X size={15} aria-hidden="true" />
+      </button>
     </div>
   );
 };

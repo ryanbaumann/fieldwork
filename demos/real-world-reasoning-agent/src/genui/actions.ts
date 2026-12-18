@@ -90,7 +90,7 @@ async function selectPlace(placeId: string, animate = false): Promise<void> {
       position: { lat: place.location.lat(), lng: place.location.lng() },
       title: place.displayName ?? 'Selected place',
       kind: 'pin',
-      color: '#6d5ef3',
+      color: '#2563eb',
       placeId: place.id,
       scenario: s.activeScenario,
     };

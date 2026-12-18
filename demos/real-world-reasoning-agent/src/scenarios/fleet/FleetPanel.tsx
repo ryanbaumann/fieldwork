@@ -24,7 +24,7 @@ export function FleetPanel() {
         <h2 style={{ fontSize: 20, marginBottom: 4 }}>Dispatch has eyes now</h2>
         <p style={{ color: 'var(--text-dim)', fontSize: 13, lineHeight: 1.5 }}>
           A live fleet on real streets. Ask Atlas below to compare ETAs, assign jobs, or
-          route around an area — every decision uses real traffic-aware Routes data.
+          route around an area. Every decision uses real traffic-aware Routes data.
         </p>
       </div>
 
@@ -32,7 +32,7 @@ export function FleetPanel() {
       <div style={{ display: 'flex', gap: 8 }}>
         <Kpi label="Active" value={`${kpis.active}/${kpis.total}`} />
         <Kpi label="On-time" value={`${kpis.onTimePct}%`} />
-        <Kpi label="Avg ETA" value={kpis.avgEtaSeconds ? fmtDuration(kpis.avgEtaSeconds) : '—'} />
+        <Kpi label="Avg ETA" value={kpis.avgEtaSeconds ? fmtDuration(kpis.avgEtaSeconds) : '–'} />
         <Kpi label="Distance" value={fmtDistance(kpis.distanceTodayMeters)} />
       </div>
 
@@ -44,16 +44,20 @@ export function FleetPanel() {
           {[1, 4, 16].map((m) => (
             <button
               key={m}
+              type="button"
+              aria-pressed={simSpeed === m}
               className="fleet-speed-btn"
               onClick={() => useFleet.getState().setSimSpeed(m)}
               style={{
+                minWidth: 44,
+                minHeight: 36,
                 fontSize: 12,
                 fontWeight: 700,
                 padding: '4px 10px',
                 borderRadius: 8,
                 fontFamily: 'var(--font-mono)',
-                color: simSpeed === m ? '#0b0e14' : 'var(--text-dim)',
-                background: simSpeed === m ? '#22d3ee' : 'var(--glass-2)',
+                color: simSpeed === m ? 'var(--brand-ink)' : 'var(--text-dim)',
+                background: simSpeed === m ? 'var(--brand-accent)' : 'var(--glass-2)',
                 border: '1px solid var(--glass-line)',
               }}
             >
@@ -68,7 +72,7 @@ export function FleetPanel() {
         <Section title={`Live jobs (${jobs.length})`}>
           {jobs.length === 0 && (
             <p style={{ fontSize: 12, color: 'var(--text-faint)' }}>
-              {running ? 'Vans idle — new orders will appear here.' : 'Starting the fleet…'}
+              {running ? 'Vans idle. New orders will appear here.' : 'Starting the fleet…'}
             </p>
           )}
           {jobs.map((j) => (
@@ -79,12 +83,21 @@ export function FleetPanel() {
                 display: 'flex',
                 alignItems: 'center',
                 gap: 8,
-                padding: '7px 10px',
+                padding: '8px 10px',
                 borderRadius: 10,
-                borderLeft: `3px solid ${j.status === 'unassigned' ? '#f59e0b' : '#6d5ef3'}`,
-                ...(j.status === 'unassigned' ? { animation: 'atlas-pulse 1.8s ease-in-out infinite' } : {}),
+                border: '1px solid var(--glass-line)',
               }}
             >
+              <span
+                aria-hidden="true"
+                style={{
+                  width: 8,
+                  height: 8,
+                  borderRadius: 999,
+                  flexShrink: 0,
+                  background: j.status === 'unassigned' ? 'var(--warn)' : 'var(--brand-b)',
+                }}
+              />
               <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11.5, color: 'var(--text-dim)' }}>{j.id}</span>
               <span style={{ fontSize: 12.5, flex: 1 }}>{j.label}</span>
               <span style={{ fontSize: 11, color: j.status === 'unassigned' ? 'var(--warn)' : 'var(--text-dim)' }}>
@@ -111,21 +124,25 @@ export function FleetPanel() {
                 {fmtDistance(v.distanceTodayMeters)}
               </span>
               <button
+                type="button"
+                aria-pressed={followId === v.id}
                 onClick={() => followVan(followId === v.id ? null : v.id)}
                 aria-label={`Follow ${v.label}`}
                 title="Follow"
                 style={{
-                  width: 26,
-                  height: 26,
-                  borderRadius: 7,
+                  minWidth: 44,
+                  minHeight: 44,
+                  width: 44,
+                  height: 44,
+                  borderRadius: 10,
                   display: 'grid',
                   placeItems: 'center',
-                  color: followId === v.id ? '#0b0e14' : 'var(--text-dim)',
-                  background: followId === v.id ? '#22d3ee' : 'var(--glass-2)',
+                  color: followId === v.id ? 'var(--brand-ink)' : 'var(--text-dim)',
+                  background: followId === v.id ? 'var(--brand-accent)' : 'var(--glass-2)',
                   border: '1px solid var(--glass-line)',
                 }}
               >
-                <Crosshair size={13} />
+                <Crosshair size={15} aria-hidden="true" />
               </button>
             </div>
           ))}
@@ -133,8 +150,10 @@ export function FleetPanel() {
       </div>
 
       <button
+        type="button"
         onClick={() => sendToCopilot('Which van reaches the Marina fastest right now, and assign it that job.')}
         style={{
+          minHeight: 44,
           padding: '10px 14px',
           borderRadius: 12,
           background: 'var(--accent-soft)',

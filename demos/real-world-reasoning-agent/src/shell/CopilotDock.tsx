@@ -100,6 +100,7 @@ export function CopilotDock() {
         />
         {voice.supported && (
           <button
+            type="button"
             onClick={voice.toggle}
             disabled={voice.state === 'transcribing'}
             aria-label={
@@ -121,11 +122,12 @@ export function CopilotDock() {
           </button>
         )}
         <button
+          type="button"
           onClick={streaming ? () => abortCopilot() : submit}
           aria-label={streaming ? 'Stop' : 'Send'}
           title={streaming ? 'Stop' : 'Send'}
           className="copilot-dock__send"
-          style={{ background: streaming ? 'var(--bad)' : 'var(--brand-grad)' }}
+          style={{ background: streaming ? 'var(--bad)' : 'var(--brand-accent)' }}
         >
           {streaming ? <Square size={16} color="#fff" fill="#fff" /> : <Send size={18} color="#fff" />}
         </button>

@@ -26,7 +26,7 @@ export const MarkdownText: React.FC<MarkdownTextProps> = ({ text, className = ""
           return <em key={i} className="italic">{part.slice(1, -1)}</em>;
         }
         if (part.startsWith('`') && part.endsWith('`')) {
-          return <code key={i} className="bg-gray-100 dark:bg-gray-800 rounded px-1 text-sm font-mono">{part.slice(1, -1)}</code>;
+          return <code key={i} className="bg-slate-100 dark:bg-slate-800 rounded px-1 text-sm font-mono">{part.slice(1, -1)}</code>;
         }
         return <span key={i}>{part}</span>;
       })}

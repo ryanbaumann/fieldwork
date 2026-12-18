@@ -28,6 +28,8 @@ export function readUrlState(searchQueryString) {
         const n = fn(val);
         return isNaN(n) ? null : n;
     };
+    const rawUnits = params.get('units');
+    const units = rawUnits === 'metric' || rawUnits === 'imperial' ? rawUnits : null;
     return {
         startDate: params.get('start_date'),
         endDate: params.get('end_date'),
@@ -37,7 +39,8 @@ export function readUrlState(searchQueryString) {
         cameraRange: parseNum(params.get('camera_range'), parseInt),
         cameraTilt: parseNum(params.get('camera_tilt'), parseInt),
         cameraSmoothness: parseNum(params.get('camera_smoothness'), parseFloat),
-        cameraSpeed: parseNum(params.get('camera_speed'), parseFloat)
+        cameraSpeed: parseNum(params.get('camera_speed'), parseFloat),
+        units
     };
 }
 
@@ -81,6 +84,9 @@ export function buildUrlParams(state, currentSearchString = '') {
     } else {
         params.delete('camera_speed');
     }
+
+    const units = state.units === 'metric' || state.units === 'imperial' ? state.units : null;
+    setOrDelete('units', units);
 
     return params.toString();
 }

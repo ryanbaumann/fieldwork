@@ -3,6 +3,7 @@ import { SCENARIOS } from '@/scenarios/registry';
 import { atlas, useAtlas } from '@/state/store';
 import type { ScenarioId } from '@/lib/types';
 import { subscribeGeminiCredential } from './client';
+import { clearExplorerContext } from '@/explorer/context';
 
 // ONE engine for the session. The active recipe selects the system prompt and
 // the capability profile (tool set); changing recipes re-arms the same agent
@@ -35,6 +36,7 @@ function currentEngine(): CopilotEngine {
 useAtlas.subscribe((state, prev) => {
   if (state.cityId !== prev.cityId) {
     discardEngine();
+    clearExplorerContext();
     state.clearChat();
     state.clearMap();
   }
@@ -111,6 +113,7 @@ export function switchRecipe(id: ScenarioId): void {
   // Abort before clearing: abort() records the interrupted prompt as resumable,
   // and that resumable belongs to the recipe being left behind.
   discardEngine();
+  clearExplorerContext();
   s.clearChat();
   s.setScenario(id);
 }

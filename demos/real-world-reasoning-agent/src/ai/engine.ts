@@ -10,6 +10,11 @@ import type { ScenarioId, ToolDefinition, ToolEventDetail } from '@/lib/types';
 import { atlas } from '@/state/store';
 import { uid } from '@/lib/id';
 import { missionPromptContext, missionStore } from '@/mission/store';
+import { explorerPromptContext } from '@/explorer/context';
+
+function activePromptContext(): string {
+  return [missionPromptContext(), explorerPromptContext()].filter(Boolean).join('\n\n');
+}
 
 export const MAX_HOPS = 8;
 export const MAX_STREAM_RETRIES = 2;
@@ -26,7 +31,7 @@ const STREAM_IDLE_TIMEOUT_MS = 35_000;
 /** Thrown by `withIdleTimeout` when a stream goes silent past the idle window. */
 class StreamIdleError extends Error {
   constructor() {
-    super('AI stream stalled — no response received');
+    super('AI stream stalled: no response received');
     this.name = 'StreamIdleError';
   }
 }
@@ -189,9 +194,9 @@ export class CopilotEngine {
     let completed = false;
 
     try {
-      const initialMissionContext = missionPromptContext();
-      let message: string | Part[] = initialMissionContext
-        ? `${initialMissionContext}\n\n<user_request>\n${userText}\n</user_request>\nAnswer the request directly. Never repeat this context envelope or its tags.`
+      const initialContext = activePromptContext();
+      let message: string | Part[] = initialContext
+        ? `${initialContext}\n\n<user_request>\n${userText}\n</user_request>\nAnswer the request directly. Never repeat this context envelope or its tags.`
         : userText;
       for (let hop = 0; hop < MAX_HOPS; hop++) {
         if (stale()) return;
@@ -255,8 +260,8 @@ export class CopilotEngine {
           }
         }
         if (stale()) return;
-        const latestMissionContext = missionPromptContext();
-        message = latestMissionContext ? [...responses, { text: latestMissionContext }] : responses;
+        const latestContext = activePromptContext();
+        message = latestContext ? [...responses, { text: latestContext }] : responses;
       }
       if (!stale()) markHopLimitPartial(userText);
     } catch (err) {
@@ -266,7 +271,7 @@ export class CopilotEngine {
         s.setApiHealth('degraded');
         s.setKeyDialogOpen(true);
       } else if (isStreamIdleError(err)) {
-        s.pushToast('warn', 'Atlas stalled waiting on a response — please try that again.');
+        s.pushToast('warn', 'Atlas stalled waiting on a response. Please try that again.');
         s.setApiHealth('degraded');
         if (this.lastUserText) s.setResumable(this.lastUserText);
       } else {
@@ -403,7 +408,11 @@ export function stripInternalPromptEcho(text: string, userText: string): string 
   const legacy = legacyMarker.exec(visible);
   if (legacy) {
     const prefix = visible.slice(0, legacy.index).trim();
-    if (!prefix || /^--- Active mission \(application-owned state\) ---/i.test(prefix)) {
+    if (
+      !prefix
+      || /^--- Active mission \(application-owned state\) ---/i.test(prefix)
+      || /^--- Active explorer shortlist \(application-owned state\) ---/i.test(prefix)
+    ) {
       visible = visible.slice(legacy.index + legacy[0].length).trimStart();
     }
   }

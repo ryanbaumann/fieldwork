@@ -1,28 +1,31 @@
-/* Atlas design tokens — "obsidian glass over living cartography". */
+/* Atlas design tokens — calm obsidian dark-glass over living cartography. */
 :root {
   /* Surfaces */
   --bg: #0b0e14;
   --bg-2: #0f131c;
-  --glass: rgba(16, 20, 28, 0.72);
-  --glass-2: rgba(22, 27, 37, 0.82);
+  --glass: rgba(16, 20, 28, 0.84);
+  --glass-2: rgba(22, 27, 37, 0.9);
   --glass-hi: rgba(255, 255, 255, 0.06);
-  --glass-line: rgba(255, 255, 255, 0.08);
-  --scrim: rgba(6, 8, 12, 0.66);
+  --glass-line: rgba(255, 255, 255, 0.1);
+  --scrim: rgba(6, 8, 12, 0.62);
 
-  /* Text */
-  --text: #e6eaf2;
-  --text-dim: #8a93a6;
-  --text-faint: #8692a6;
+  /* Text — >= 4.5:1 contrast on dark surfaces */
+  --text: #edf1f7;
+  --text-dim: #9aa5b8;
+  --text-faint: #8e99ad;
 
-  /* Brand */
-  --brand-a: #6d5ef3;
-  --brand-b: #22d3ee;
-  --brand-grad: linear-gradient(120deg, #6d5ef3 0%, #22d3ee 100%);
+  /* Brand — single calm WCAG AA blue accent (5.16:1 with #ffffff ink) */
+  --brand-a: #2563eb;
+  --brand-b: #60a5fa;
+  --brand-accent: #2563eb;
+  --brand-accent-hover: #1d4ed8;
+  --brand-ink: #ffffff;
+  --brand-grad: #2563eb;
 
   /* Journey accents */
   --accent-concierge: #f59e0b;
   --accent-insight: #34d399;
-  --accent-fleet: #22d3ee;
+  --accent-fleet: #38bdf8;
   --accent-cinema: #f472b6;
   --accent-adstudio: #a78bfa;
   --accent-scout: #60a5fa;
@@ -33,28 +36,28 @@
   --bad: #f87171;
   --info: #60a5fa;
 
-  /* The active journey accent — MapCanvas / shell rewrite this per scenario. */
-  --accent: var(--brand-a);
-  --accent-soft: rgba(109, 94, 243, 0.16);
+  /* Active journey accent — rewritten per scenario by App.tsx. */
+  --accent: var(--brand-b);
+  --accent-soft: rgba(37, 99, 235, 0.18);
 
   /* Geometry */
   --r-sm: 10px;
-  --r-md: 16px;
-  --r-lg: 24px;
+  --r-md: 14px;
+  --r-lg: 18px;
   --r-pill: 999px;
 
-  /* Elevation */
-  --shadow-1: 0 6px 20px rgba(0, 0, 0, 0.35);
-  --shadow-2: 0 12px 40px rgba(0, 0, 0, 0.45);
-  --shadow-glow: 0 0 0 1px var(--glass-line), 0 12px 40px rgba(0, 0, 0, 0.45);
+  /* Elevation — restrained shadows, no diffuse AI-slop halos */
+  --shadow-1: 0 4px 12px rgba(0, 0, 0, 0.24);
+  --shadow-2: 0 8px 24px rgba(0, 0, 0, 0.32);
+  --shadow-glow: 0 0 0 1px var(--glass-line), 0 8px 24px rgba(0, 0, 0, 0.32);
 
   /* Blur */
-  --blur: 24px;
+  --blur: 14px;
 
   /* Motion */
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --dur-micro: 200ms;
-  --dur-panel: 400ms;
+  --dur-micro: 180ms;
+  --dur-panel: 300ms;
 
   /* Type */
   --font-display: 'Space Grotesk Variable', 'Space Grotesk', system-ui, sans-serif;
@@ -73,11 +76,22 @@
   --z-modal: 100;
 }
 
-/* A glass surface primitive reused across the shell. */
+/* Primary shell glass surface. */
 .glass {
   background: var(--glass);
-  backdrop-filter: blur(var(--blur)) saturate(140%);
-  -webkit-backdrop-filter: blur(var(--blur)) saturate(140%);
+  backdrop-filter: blur(var(--blur)) saturate(130%);
+  -webkit-backdrop-filter: blur(var(--blur)) saturate(130%);
   border: 1px solid var(--glass-line);
-  box-shadow: var(--shadow-2);
+  box-shadow: var(--shadow-1);
+}
+
+/* Never nest backdrop-filter or heavy shadows on inner cards. */
+.glass .glass,
+.agent-canvas .glass,
+.place-popover .glass,
+.gemini-key-sheet .glass {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+  background: var(--glass-2);
 }

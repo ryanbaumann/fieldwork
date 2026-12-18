@@ -49,7 +49,7 @@ async function handleResponse<T>(res: Response): Promise<T> {
   return data as T;
 }
 
-export async function validateApiKey(apiKey: string): Promise<boolean> {
+export async function validateApiKey(apiKey: string, signal?: AbortSignal): Promise<boolean> {
   const res = await fetch('/api/infographic-agent/validate-key', {
     method: 'POST',
     headers: {
@@ -57,6 +57,7 @@ export async function validateApiKey(apiKey: string): Promise<boolean> {
       'x-gemini-api-key': apiKey,
     },
     body: JSON.stringify({}),
+    ...(signal ? { signal } : {}),
   });
 
   if (!res.ok) {
@@ -72,6 +73,7 @@ export async function prepareInfographic(params: {
   aspect: AspectRatio;
   instructions?: string;
   apiKey?: string | null;
+  signal?: AbortSignal;
 }): Promise<PrepareResponse> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -89,6 +91,7 @@ export async function prepareInfographic(params: {
       aspect: params.aspect,
       instructions: params.instructions,
     }),
+    ...(params.signal ? { signal: params.signal } : {}),
   });
 
   return handleResponse<PrepareResponse>(res);
@@ -102,6 +105,7 @@ export async function renderInfographic(params: {
   previousImageBase64?: string;
   editInstruction?: string;
   apiKey?: string | null;
+  signal?: AbortSignal;
 }): Promise<RenderResponse> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -123,7 +127,21 @@ export async function renderInfographic(params: {
       previousImageBase64: params.previousImageBase64,
       editInstruction: params.editInstruction,
     }),
+    ...(params.signal ? { signal: params.signal } : {}),
   });
 
   return handleResponse<RenderResponse>(res);
+}
+
+export async function refineInfographic(params: {
+  prompt: string;
+  mode: VisualMode;
+  aspect: AspectRatio;
+  imageModel?: ImageModelOption;
+  previousImageBase64: string;
+  editInstruction: string;
+  apiKey?: string | null;
+  signal?: AbortSignal;
+}): Promise<RenderResponse> {
+  return renderInfographic(params);
 }

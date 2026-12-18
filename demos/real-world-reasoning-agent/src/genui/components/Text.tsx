@@ -25,7 +25,7 @@ export const Text: FC<{ node: ComponentNode; surface: SurfaceState; scope?: stri
 
   switch (variant) {
     case 'h1':
-      return <h1 style={{ fontFamily: 'var(--font-display)', margin: 0, fontSize: 28, lineHeight: 1.15 }}>{plain}</h1>;
+      return <h2 style={{ fontFamily: 'var(--font-display)', margin: 0, fontSize: 28, lineHeight: 1.15 }}>{plain}</h2>;
     case 'h2':
       return <h2 style={{ fontFamily: 'var(--font-display)', margin: 0, fontSize: 23, lineHeight: 1.2 }}>{plain}</h2>;
     case 'h3':

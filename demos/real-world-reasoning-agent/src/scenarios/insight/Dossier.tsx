@@ -1,5 +1,4 @@
-import { useEffect } from 'react';
-import { Wind, Thermometer, Sun, Flower2, Volume2, Layers, Sparkles, Loader2, X, Scale, Zap, Trees } from 'lucide-react';
+import { Wind, Thermometer, Sun, Flower2, Volume2, Layers, Sparkles, Loader2, X, Scale, Zap, Trees, Droplets } from 'lucide-react';
 import { useInsight, type Dossier as DossierT } from './store';
 import { atlas, useAtlas } from '@/state/store';
 import { askBrief, clearLocation, askCompareBrief } from './controller';
@@ -20,25 +19,6 @@ export function DossierPanel() {
   const compareBrief = useInsight((s) => s.compareBrief);
   const compareBriefLoading = useInsight((s) => s.compareBriefLoading);
 
-  const comparing = !!(subject && compare);
-
-  // Dynamically resize the sidebar ContextDrawer based on comparison mode
-  useEffect(() => {
-    const updateWidth = () => {
-      const isMobile = window.innerWidth <= 900;
-      const targetW = comparing ? (isMobile ? '100vw' : '760px') : '400px';
-      document.documentElement.style.setProperty('--drawer-w', targetW);
-    };
-
-    updateWidth();
-    window.addEventListener('resize', updateWidth);
-
-    return () => {
-      window.removeEventListener('resize', updateWidth);
-      document.documentElement.style.setProperty('--drawer-w', '400px');
-    };
-  }, [comparing]);
-
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14, height: '100%', minHeight: 0 }}>
       <div>
@@ -50,6 +30,8 @@ export function DossierPanel() {
               return (
                 <button
                   key={layer}
+                  type="button"
+                  aria-pressed={active}
                   onClick={() => {
                     atlas().setTileOverlay(active ? null : layer);
                   }}
@@ -68,23 +50,26 @@ export function DossierPanel() {
                     fontWeight: active ? 600 : 400,
                   }}
                 >
-                  <Layers size={12} /> {layer}
+                  <Layers size={12} aria-hidden="true" /> {layer}
                 </button>
               );
             })}
           </div>
         </div>
         <p style={{ color: 'var(--text-dim)', fontSize: 13, lineHeight: 1.5, marginTop: 4 }}>
-          Click anywhere on the map — Atlas fans out across Places + the Environment APIs to build a
+          Click anywhere on the map. Atlas fans out across Places and the Environment APIs to build a
           living-quality dossier from real data.
         </p>
 
         {/* Active Slot Target Selection tabs */}
         <div style={{ display: 'flex', border: '1px solid var(--glass-line)', borderRadius: 12, overflow: 'hidden', background: 'rgba(255,255,255,0.02)', marginTop: 10 }}>
           <button
+            type="button"
+            aria-pressed={activeSlot === 'A'}
             onClick={() => setActiveSlot('A')}
             style={{
               flex: 1,
+              minHeight: 44,
               padding: '8px 12px',
               fontSize: 12,
               fontWeight: activeSlot === 'A' ? 600 : 400,
@@ -98,21 +83,26 @@ export function DossierPanel() {
               transition: 'all 200ms var(--ease)'
             }}
           >
-            <span style={{
-              width: 8,
-              height: 8,
-              borderRadius: '50%',
-              background: ACCENT,
-              display: 'inline-block',
-              boxShadow: activeSlot === 'A' ? `0 0 8px ${ACCENT}` : 'none',
-              animation: activeSlot === 'A' ? 'atlas-pulse 1.5s infinite ease-in-out' : 'none'
-            }} />
+            <span
+              aria-hidden="true"
+              style={{
+                width: 8,
+                height: 8,
+                borderRadius: '50%',
+                background: ACCENT,
+                display: 'inline-block',
+                opacity: activeSlot === 'A' ? 1 : 0.45,
+              }}
+            />
             Slot A {subject ? '· Filled' : '· Empty'}
           </button>
           <button
+            type="button"
+            aria-pressed={activeSlot === 'B'}
             onClick={() => setActiveSlot('B')}
             style={{
               flex: 1,
+              minHeight: 44,
               padding: '8px 12px',
               fontSize: 12,
               fontWeight: activeSlot === 'B' ? 600 : 400,
@@ -126,15 +116,17 @@ export function DossierPanel() {
               transition: 'all 200ms var(--ease)'
             }}
           >
-            <span style={{
-              width: 8,
-              height: 8,
-              borderRadius: '50%',
-              background: '#60a5fa',
-              display: 'inline-block',
-              boxShadow: activeSlot === 'B' ? '0 0 8px #60a5fa' : 'none',
-              animation: activeSlot === 'B' ? 'atlas-pulse 1.5s infinite ease-in-out' : 'none'
-            }} />
+            <span
+              aria-hidden="true"
+              style={{
+                width: 8,
+                height: 8,
+                borderRadius: '50%',
+                background: '#60a5fa',
+                display: 'inline-block',
+                opacity: activeSlot === 'B' ? 1 : 0.45,
+              }}
+            />
             Slot B {compare ? '· Filled' : '· Empty'}
           </button>
         </div>
@@ -225,59 +217,47 @@ function DossierView({ d, slot, onBrief, onClear }: { d: DossierT; slot: 'A' | '
   const activeSlot = useInsight((s) => s.activeSlot);
   const isActive = activeSlot === slot;
   const borderColor = isActive ? color : 'var(--glass-line)';
-  const shadow = isActive ? `0 0 16px ${color}35` : 'none';
 
   return (
     <div
       className="glass"
-      onClick={() => useInsight.getState().setActiveSlot(slot)}
       style={{
-        borderRadius: 16,
+        borderRadius: 14,
         overflow: 'hidden',
-        border: `1.5px solid ${borderColor}`,
-        boxShadow: shadow,
-        transition: 'all 200ms var(--ease)',
+        border: `1px solid ${borderColor}`,
+        transition: 'border-color 200ms var(--ease)',
         position: 'relative',
-        cursor: 'pointer',
       }}
     >
       {/* Close button to deselect */}
       <button
+        type="button"
         onClick={(e) => {
           e.stopPropagation();
           onClear();
         }}
+        aria-label={`Deselect location ${slot}`}
         title="Deselect this location"
         className="glass"
         style={{
           position: 'absolute',
-          top: 10,
-          right: 10,
-          width: 28,
-          height: 28,
+          top: 8,
+          right: 8,
+          minWidth: 44,
+          minHeight: 44,
+          width: 44,
+          height: 44,
           borderRadius: 999,
           display: 'grid',
           placeItems: 'center',
           zIndex: 10,
-          color: 'rgba(255, 255, 255, 0.8)',
+          color: 'var(--text)',
           border: '1px solid var(--glass-line)',
-          background: 'rgba(15, 23, 42, 0.65)',
-          backdropFilter: 'blur(6px)',
-          transition: 'all 200ms var(--ease)',
+          background: 'rgba(15, 23, 42, 0.8)',
           cursor: 'pointer',
         }}
-        onMouseEnter={(e) => {
-          e.currentTarget.style.color = '#f43f5e';
-          e.currentTarget.style.background = 'rgba(244, 63, 94, 0.2)';
-          e.currentTarget.style.borderColor = 'rgba(244, 63, 94, 0.4)';
-        }}
-        onMouseLeave={(e) => {
-          e.currentTarget.style.color = 'rgba(255, 255, 255, 0.8)';
-          e.currentTarget.style.background = 'rgba(15, 23, 42, 0.65)';
-          e.currentTarget.style.borderColor = 'var(--glass-line)';
-        }}
       >
-        <X size={14} />
+        <X size={15} aria-hidden="true" />
       </button>
 
       {d.streetViewUrl ? (
@@ -292,9 +272,14 @@ function DossierView({ d, slot, onBrief, onClear }: { d: DossierT; slot: 'A' | '
         <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
           <ScoreRing score={d.score} color={color} />
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 9.5, color, fontWeight: 800, letterSpacing: 0.6, textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: 4 }}>
-              Location {slot} {isActive && <span style={{ padding: '1px 5px', background: `${color}25`, borderRadius: 4, fontSize: 8 }}>TARGET</span>}
-            </div>
+            <button
+              type="button"
+              onClick={() => useInsight.getState().setActiveSlot(slot)}
+              aria-pressed={isActive}
+              style={{ fontSize: 10.5, color, fontWeight: 700, letterSpacing: 0.4, textTransform: 'uppercase', display: 'inline-flex', alignItems: 'center', gap: 5, padding: 0, textAlign: 'left' }}
+            >
+              Location {slot} {isActive && <span style={{ padding: '1px 5px', background: `${color}25`, borderRadius: 4, fontSize: 9 }}>TARGET</span>}
+            </button>
             <div style={{ fontSize: 13, fontWeight: 600, lineHeight: 1.35, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
               {d.address ?? `${d.location.lat.toFixed(4)}, ${d.location.lng.toFixed(4)}`}
             </div>
@@ -339,13 +324,15 @@ function DossierView({ d, slot, onBrief, onClear }: { d: DossierT; slot: 'A' | '
                       </span>
                     )}
                     {d.env.weather.humidity !== undefined && (
-                      <span title={`Humidity ${d.env.weather.humidity}%`}>
-                        💧{d.env.weather.humidity}%
+                      <span title={`Humidity ${d.env.weather.humidity}%`} style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+                        <Droplets size={10} aria-hidden="true" />
+                        {d.env.weather.humidity}%
                       </span>
                     )}
                     {d.env.weather.windKph !== undefined && (
-                      <span title={`Wind speed ${Math.round(d.env.weather.windKph)} kph`}>
-                        💨{Math.round(d.env.weather.windKph)}k
+                      <span title={`Wind speed ${Math.round(d.env.weather.windKph)} kph`} style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+                        <Wind size={10} aria-hidden="true" />
+                        {Math.round(d.env.weather.windKph)}k
                       </span>
                     )}
                   </div>
@@ -388,48 +375,47 @@ function DossierView({ d, slot, onBrief, onClear }: { d: DossierT; slot: 'A' | '
               else distColor = '#f87171';
             }
 
-            return (
-              <div
-                key={e.category}
-                onClick={(evt) => {
-                  if (e.place) {
-                    evt.stopPropagation();
-                    atlas().setCamera({ kind: 'fly', center: e.place.location, zoom: 16 });
-                  }
-                }}
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: 8,
-                  padding: '5px 8px',
-                  borderRadius: 8,
-                  cursor: e.place ? 'pointer' : 'default',
-                  fontSize: 12,
-                  background: 'rgba(255,255,255,0.01)',
-                  border: '1px solid transparent',
-                  transition: 'all 150ms var(--ease)'
-                }}
-                onMouseEnter={(evt) => {
-                  if (e.place) {
-                    evt.currentTarget.style.background = 'rgba(255,255,255,0.04)';
-                    evt.currentTarget.style.borderColor = 'var(--glass-line)';
-                  }
-                }}
-                onMouseLeave={(evt) => {
-                  if (e.place) {
-                    evt.currentTarget.style.background = 'rgba(255,255,255,0.01)';
-                    evt.currentTarget.style.borderColor = 'transparent';
-                  }
-                }}
-              >
+            const rowContent = (
+              <>
                 <span style={{ color: 'var(--text-dim)', width: 66, flexShrink: 0 }}>{e.label}</span>
                 <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {e.place?.name ?? '—'}
+                  {e.place?.name ?? '–'}
                 </span>
                 <span style={{ color: distColor, fontFamily: 'var(--font-mono)', fontSize: 11, fontWeight: 500 }}>
-                  {e.distanceMeters != null ? fmtDistance(e.distanceMeters) : '—'}
+                  {e.distanceMeters != null ? fmtDistance(e.distanceMeters) : '–'}
                 </span>
+              </>
+            );
+            const rowStyle = {
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 8,
+              width: '100%',
+              minHeight: 40,
+              padding: '6px 8px',
+              borderRadius: 8,
+              fontSize: 12,
+              textAlign: 'left' as const,
+              background: 'rgba(255,255,255,0.01)',
+              border: '1px solid transparent',
+            };
+            if (e.place) {
+              const target = e.place.location;
+              return (
+                <button
+                  key={e.category}
+                  type="button"
+                  onClick={() => atlas().setCamera({ kind: 'fly', center: target, zoom: 16 })}
+                  style={rowStyle}
+                >
+                  {rowContent}
+                </button>
+              );
+            }
+            return (
+              <div key={e.category} style={rowStyle}>
+                {rowContent}
               </div>
             );
           })}
@@ -445,7 +431,7 @@ function DossierView({ d, slot, onBrief, onClear }: { d: DossierT; slot: 'A' | '
               {d.commute.map((c) => (
                 <div key={c.anchorName} className="glass" style={{ flex: 1, padding: '6px 8px', borderRadius: 10, background: 'rgba(255,255,255,0.01)', textAlign: 'center' }}>
                   <div style={{ fontSize: 13, fontWeight: 700, color }}>
-                    {c.ok ? fmtDuration(c.durationSeconds) : '—'}
+                    {c.ok ? fmtDuration(c.durationSeconds) : '–'}
                   </div>
                   <div style={{ fontSize: 9.5, color: 'var(--text-dim)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {c.anchorName}
@@ -467,26 +453,23 @@ function DossierView({ d, slot, onBrief, onClear }: { d: DossierT; slot: 'A' | '
                 {d.brief}
               </p>
               <button
-                onClick={(evt) => {
-                  evt.stopPropagation();
-                  void speak(d.brief!, 'Kore', { scenario: 'insight' });
-                }}
+                type="button"
+                onClick={() => void speak(d.brief!, 'Kore', { scenario: 'insight' })}
                 aria-label="Read aloud"
                 className="glass"
-                style={{ width: 30, height: 30, borderRadius: 8, display: 'grid', placeItems: 'center', flexShrink: 0, marginTop: 16 }}
+                style={{ minWidth: 44, minHeight: 44, width: 44, height: 44, borderRadius: 10, display: 'grid', placeItems: 'center', flexShrink: 0, marginTop: 12 }}
               >
-                <Volume2 size={14} />
+                <Volume2 size={15} aria-hidden="true" />
               </button>
             </div>
           ) : (
             <button
-              onClick={(evt) => {
-                evt.stopPropagation();
-                onBrief();
-              }}
+              type="button"
+              onClick={() => onBrief()}
               disabled={d.briefLoading}
               style={{
                 width: '100%',
+                minHeight: 44,
                 padding: '9px 12px',
                 borderRadius: 10,
                 background: 'var(--accent-soft)',
@@ -622,23 +605,26 @@ function ComparisonSummaryCard({
               {brief}
             </p>
             <button
+              type="button"
               onClick={() => void speak(brief, 'Kore', { scenario: 'insight' })}
               aria-label="Read comparison brief aloud"
               className="glass"
-              style={{ width: 30, height: 30, borderRadius: 8, display: 'grid', placeItems: 'center', flexShrink: 0, marginTop: 12 }}
+              style={{ minWidth: 44, minHeight: 44, width: 44, height: 44, borderRadius: 10, display: 'grid', placeItems: 'center', flexShrink: 0, marginTop: 8 }}
             >
-              <Volume2 size={13} />
+              <Volume2 size={15} aria-hidden="true" />
             </button>
           </div>
         ) : (
           <button
+            type="button"
             onClick={() => void askCompareBrief(true)}
             disabled={loading}
             style={{
               width: '100%',
+              minHeight: 44,
               padding: '9px 12px',
               borderRadius: 10,
-              background: 'linear-gradient(90deg, rgba(52, 211, 153, 0.12), rgba(96, 165, 250, 0.12))',
+              background: 'var(--accent-soft)',
               border: '1px solid var(--glass-line)',
               color: 'var(--text)',
               fontWeight: 600,
@@ -648,10 +634,7 @@ function ComparisonSummaryCard({
               justifyContent: 'center',
               gap: 7,
               cursor: 'pointer',
-              transition: 'transform 150ms var(--ease)'
             }}
-            onMouseDown={(e) => { e.currentTarget.style.transform = 'scale(0.98)'; }}
-            onMouseUp={(e) => { e.currentTarget.style.transform = 'scale(1)'; }}
           >
             {loading ? (
               <Loader2 size={14} style={{ animation: 'atlas-spin 1s linear infinite' }} />

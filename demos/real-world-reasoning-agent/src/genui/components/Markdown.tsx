@@ -88,9 +88,10 @@ export function Markdown({ text }: { text: string }) {
       flushParagraph();
       flushList();
       const level = headingMatch[1].length;
-      const Heading = `h${level}` as 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
+      const Heading = `h${Math.min(6, Math.max(2, level))}` as 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
+      const cls = level === 1 ? 'markdown-heading markdown-heading--1' : 'markdown-heading';
       elements.push(
-        <Heading key={elements.length} className="markdown-heading">
+        <Heading key={elements.length} className={cls}>
           {renderInline(headingMatch[2])}
         </Heading>,
       );

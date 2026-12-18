@@ -1,9 +1,10 @@
-import { Play, Square, Image as ImageIcon, MapPin, Star, Clock, ExternalLink } from 'lucide-react';
+import { Play, Square, Image as ImageIcon, MapPin, Star, Clock, ExternalLink, Phone, Link2 } from 'lucide-react';
 import { useConcierge } from './store';
 import { atlas } from '@/state/store';
 import { playTour, stopTour, makePostcard } from './controller';
 import { sendToCopilot } from '@/ai/session';
 import { fmtDistance, fmtDuration, fmtPrice, fmtRating } from '@/lib/format';
+import { isSafeHref } from '@/genui/actionRegistry';
 import {
   MAX_SHORTLIST_PLACES,
   buildMapsShortlistUrl,
@@ -104,6 +105,7 @@ export function ItineraryBoard() {
         {stops.map((s, i) => {
           const d = s.detail;
           const loc = d?.location;
+          const safeWebsiteUri = d?.websiteUri && isSafeHref(d.websiteUri) ? d.websiteUri : null;
           return (
             <article
               key={`${s.placeId ?? s.name}-${i}`}
@@ -224,24 +226,24 @@ export function ItineraryBoard() {
                   </div>
                 </div>
               </button>
-              {(d?.phone || d?.websiteUri) && (
+              {(d?.phone || safeWebsiteUri) && (
                 <div style={{ padding: '0 12px 10px', display: 'flex', gap: 10, flexWrap: 'wrap', fontSize: 11.5 }}>
-                  {d.phone && (
+                  {d?.phone && (
                     <a
                       href={`tel:${d.phone}`}
-                      style={{ color: 'var(--accent)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 3 }}
+                      style={{ color: 'var(--brand-b)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 5, minHeight: 44 }}
                     >
-                      📞 {d.phone}
+                      <Phone size={12} aria-hidden="true" /> {d.phone}
                     </a>
                   )}
-                  {d.websiteUri && (
+                  {safeWebsiteUri && (
                     <a
-                      href={d.websiteUri}
+                      href={safeWebsiteUri}
                       target="_blank"
                       rel="noopener noreferrer"
-                      style={{ color: 'var(--accent)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 3 }}
+                      style={{ color: 'var(--brand-b)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 5, minHeight: 44 }}
                     >
-                      🔗 Website
+                      <Link2 size={12} aria-hidden="true" /> Website
                     </a>
                   )}
                 </div>

@@ -34,34 +34,40 @@ export function AudioPill() {
     >
       <Volume2 size={16} color="var(--text-dim)" style={{ pointerEvents: 'none' }} />
       <button
+        type="button"
         onClick={() => void (playing ? pauseSpeech() : resumeSpeech())}
         aria-label={playing ? 'Pause narration' : 'Resume narration'}
         className="glass"
         style={{
-          width: 38,
-          height: 38,
+          minWidth: 44,
+          minHeight: 44,
+          width: 44,
+          height: 44,
           borderRadius: 999,
           display: 'grid',
           placeItems: 'center',
           color: 'var(--text)',
         }}
       >
-        {playing ? <Pause size={16} /> : <Play size={16} />}
+        {playing ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
       </button>
       <button
+        type="button"
         onClick={() => stopSpeech()}
         aria-label="Stop narration"
         className="glass"
         style={{
-          width: 38,
-          height: 38,
+          minWidth: 44,
+          minHeight: 44,
+          width: 44,
+          height: 44,
           borderRadius: 999,
           display: 'grid',
           placeItems: 'center',
           color: 'var(--text)',
         }}
       >
-        <Square size={16} />
+        <Square size={16} aria-hidden="true" />
       </button>
     </div>
   );

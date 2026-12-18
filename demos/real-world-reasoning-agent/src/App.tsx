@@ -152,7 +152,12 @@ export default function App() {
           the bottom. The map is a real grid cell, so its usable rectangle is a
           declared value rather than something the camera measures off the DOM. */}
       <div className="atlas-app-shell">
-        <div className="atlas-app-shell__map">
+        <div
+          className="atlas-app-shell__map"
+          role={landingDismissed ? 'main' : undefined}
+          aria-label={landingDismissed ? 'Interactive map workspace' : undefined}
+        >
+          {landingDismissed ? <h1 className="sr-only">Atlas real-world reasoning workspace</h1> : null}
           <MapCanvas />
           <MapErrorNotice />
         </div>

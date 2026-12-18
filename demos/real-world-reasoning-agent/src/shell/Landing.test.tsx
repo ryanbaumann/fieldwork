@@ -153,4 +153,47 @@ describe('Landing cold open', () => {
       location: { lat: 12.34, lng: 56.78 },
     }));
   });
+
+  it('shows city-aware placeholder, active city selector, hides KeyRound when Gemini is ready, and stays dismissible when Maps fails', async () => {
+    const textarea = container.querySelector<HTMLTextAreaElement>('textarea')!;
+    expect(textarea.placeholder).toContain('San Francisco');
+    expect(container.querySelector<HTMLSelectElement>('select[aria-label="City"]')?.value).toBe('sf');
+    expect(container.querySelector('[aria-label="Gemini API key"]')).toBeNull();
+    expect(container.querySelector('a[href="/"]')?.textContent).toContain('Fieldwork');
+
+    await act(async () => useAtlas.setState({ apiHealth: 'down' }));
+    await flushEffects();
+
+    const launch = container.querySelector<HTMLButtonElement>('.mission-launch')!;
+    expect(launch.disabled).toBe(false);
+    expect(container.textContent).toContain('Interactive map is unavailable');
+
+    const workspacePill = container.querySelector<HTMLButtonElement>('button.mission-pill[aria-label="Open workspace"]')!;
+    expect(workspacePill).toBeTruthy();
+    await act(async () => workspacePill.click());
+    expect(useAtlas.getState().landingDismissed).toBe(true);
+    expect(container.querySelector('.atlas-cold-open')).toBeNull();
+  });
+
+  it('always dismisses Landing when clicking Open workspace with Maps down and no hosted Gemini', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      maps: false,
+      gemini: false,
+      hostedGemini: false,
+      mapsGrounding: false,
+      groundingLite: false,
+    }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    })));
+
+    await act(async () => useAtlas.setState({ apiHealth: 'down' }));
+    await flushEffects();
+
+    const launch = container.querySelector<HTMLButtonElement>('.mission-launch')!;
+    expect(launch.disabled).toBe(false);
+    await act(async () => launch.click());
+    expect(useAtlas.getState().landingDismissed).toBe(true);
+    expect(container.querySelector('.atlas-cold-open')).toBeNull();
+  });
 });

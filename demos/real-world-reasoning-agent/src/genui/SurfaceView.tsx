@@ -7,7 +7,7 @@
  * is already rendered, appends a 1-click Google Maps List bar.
  */
 import { useState } from 'react';
-import { getAtPath } from './protocol';
+import { getAtPath, resolveDisplayText, type Dynamic } from './protocol';
 import { useGenui, type SurfaceState } from './store';
 import { CatalogNode } from './render/CatalogNode';
 import { dispatchSurfaceAction } from './actions';
@@ -105,6 +105,24 @@ function collectSurfaceShortlistState(surface: SurfaceState): {
   }
 
   return { placeIds, hasExplicitShortlistAction };
+}
+
+/** True when this surface already renders either an explicit shortlist action or the auto shortlist footer. */
+export function surfaceHasShortlistUi(surface: SurfaceState | undefined): boolean {
+  if (!surface) return false;
+  const { placeIds, hasExplicitShortlistAction } = collectSurfaceShortlistState(surface);
+  return hasExplicitShortlistAction || placeIds.length >= 2;
+}
+
+/** True when this surface currently renders an active (running) ProgressStatus node. */
+export function surfaceHasActiveProgress(surface: SurfaceState | undefined): boolean {
+  if (!surface) return false;
+  for (const node of Object.values(surface.components)) {
+    if (node.component !== 'ProgressStatus') continue;
+    const state = resolveDisplayText(node.state as Dynamic<unknown> | undefined, surface.dataModel);
+    if (!state || state === 'running') return true;
+  }
+  return false;
 }
 
 export function SurfaceView({ surfaceId }: { surfaceId: string }) {
