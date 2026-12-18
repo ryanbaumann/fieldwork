@@ -96,7 +96,7 @@ export async function classifyContactSubmission({
   }
 
   try {
-    const upstream = await fetchImpl('https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent', {
+    const upstream = await fetchImpl('https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:generateContent', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

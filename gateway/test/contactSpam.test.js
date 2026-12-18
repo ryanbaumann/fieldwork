@@ -53,7 +53,7 @@ test('model advertising decisions are delivered for review and send no identity 
     fetchImpl,
   });
   assert.equal(result.decision, 'review');
-  assert.equal(requestUrl, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent');
+  assert.equal(requestUrl, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:generateContent');
   assert.doesNotMatch(requestUrl, /key=/);
   assert.equal(requestHeaders['x-goog-api-key'], 'test-key');
   assert.deepEqual(requestBody.generationConfig, {

@@ -7,7 +7,7 @@
 
 The canonical source lives in [ryanbaumann/fieldwork](https://github.com/ryanbaumann/fieldwork/tree/main/demos/real-world-reasoning-agent). Fieldwork serves the production build at `/real-world-reasoning-agent/`. See [PROVENANCE.md](PROVENANCE.md) for the pinned source snapshot and migration boundary.
 
-Atlas is a Vite and React map agent. It combines Google Maps Platform data, Street View imagery, Maps Experience MCP tools, and `gemini-4-hydrogen` to evaluate locations and render interactive A2UI surfaces. Six journeys provide starting points for spatial tasks. Tool traces expose the retrieved evidence behind each result.
+Atlas is a Vite and React map agent. It combines Google Maps Platform data, Street View imagery, Maps Experience MCP tools, and `gemini-helium` to evaluate locations and render interactive A2UI surfaces. Six journeys provide starting points for spatial tasks. Tool traces expose the retrieved evidence behind each result.
 
 ![Atlas landing screen](docs/screens/00-landing.png)
 
@@ -35,14 +35,14 @@ Every journey copilot renders interactive surfaces in the chat column through th
 
 ## Voice Input
 
-Tap the microphone in the copilot composer to dictate a request. Atlas transcribes audio with `gemini-4-hydrogen` at `LOW` thinking (override with `VITE_GEMINI_STT_MODEL`) and inserts the text into the composer for review. Recording starts only on an explicit tap, sends audio once through the same-origin `/ai` proxy, and releases the microphone immediately on stop. See [docs/FUTURE_WORK.md](docs/FUTURE_WORK.md) for Live API notes.
+Tap the microphone in the copilot composer to dictate a request. Atlas transcribes audio with `gemini-helium` at `LOW` thinking (override with `VITE_GEMINI_STT_MODEL`) and inserts the text into the composer for review. Recording starts only on an explicit tap, sends audio once through the same-origin `/ai` proxy, and releases the microphone immediately on stop. See [docs/FUTURE_WORK.md](docs/FUTURE_WORK.md) for Live API notes.
 
 ## Architecture
 
 ```text
 Browser
   ├─ Maps JavaScript SDK with VITE_GMP_API_KEY (restricted browser key)
-  ├─ A2UI surfaces <- render_surface tool <- gemini-4-hydrogen copilot
+  ├─ A2UI surfaces <- render_surface tool <- gemini-helium copilot
   ├─ /api/real-world-reasoning-agent/mcp   -> Fieldwork gateway -> mapstools.googleapis.com/mcp
   ├─ /api/real-world-reasoning-agent/gmp/* -> Fieldwork gateway -> Google Maps Platform REST/static APIs
   └─ /api/real-world-reasoning-agent/ai/*  -> Fieldwork gateway -> Gemini API (model-allowlisted)
@@ -52,8 +52,8 @@ Only the restricted browser Maps key ships in the client bundle. In production, 
 
 ### Model Configuration
 
-Atlas uses `gemini-4-hydrogen` with low-latency defaults and on-demand deeper reasoning:
-- **Orchestrator (`LOW` thinking default):** Runs fast multi-step spatial tool loops; switch to `MEDIUM` or `HIGH` in the Admin Panel or `VITE_GEMINI_CHAT_THINKING` for deeper planning.
+Atlas uses `gemini-helium` with low-latency defaults and on-demand deeper reasoning:
+- **Orchestrator (`LOW` thinking default):** Runs fast multi-step spatial tool loops; switch to `MINIMAL` for lowest latency or `MEDIUM` / `HIGH` in the Admin Panel or `VITE_GEMINI_CHAT_THINKING` for deeper planning.
 - **Analysis and fast workers (`LOW` thinking):** Evaluate Street View and aerial imagery, generate follow-up chips, format answers, and transcribe voice input.
 - **Generative video (`gemini-omni-1.2-flash`):** Renders optional tour and walkthrough clips.
 
@@ -61,7 +61,7 @@ Hosted requests default `RWR_HOSTED_AI_MAX_OUTPUT_TOKENS` to `32768` so reasonin
 
 ### Bring Your Own Gemini Key
 
-Open **Connect key** on the landing screen (or **AI key** in the header), paste a key from [Google AI Studio](https://aistudio.google.com/apikey), and select **Test and connect**. Atlas checks model access against `gemini-4-hydrogen` without generating billable tokens. Reloading the tab clears the key.
+Open **Connect key** on the landing screen (or **AI key** in the header), paste a key from [Google AI Studio](https://aistudio.google.com/apikey), and select **Test and connect**. Atlas checks model access against `gemini-helium` without generating billable tokens. Reloading the tab clears the key.
 
 ## Local Development
 

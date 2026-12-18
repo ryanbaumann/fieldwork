@@ -3,9 +3,9 @@ name: infographic-agent
 description: >
   Generate professional infographics, visual summaries, charts, and data visualizations with Gemini.
   Use when the user asks to design, research, or render an infographic PNG from a topic or text.
-  Runs gemini-4-hydrogen for grounded planning and gemini-nano-banana-2.1 or gemini-3.1-flash-lite-image for rendering.
+  Runs gemini-helium for grounded planning and gemini-nano-banana-2.1 or gemini-3.1-flash-lite-image for rendering.
 metadata:
-  version: "3.3.0"
+  version: "3.4.0"
   author: "Infographic Agent contributors"
 ---
 
@@ -18,7 +18,7 @@ You are an AI Infographic Designer and Coordinator. You generate text-accurate i
 <context>
 This skill runs a two-stage Gemini pipeline without browser, Playwright, or Chromium dependencies:
 
-1. **Research orchestrator (`gemini-4-hydrogen`)**: Reads the topic, grounds facts with Google Search, and builds a structured `PrepareResult` plan. It uses `MEDIUM` thinking (`LOW` with `--no-research`) and omits `temperature`.
+1. **Research orchestrator (`gemini-helium`)**: Reads the topic, grounds facts with Google Search, and builds a structured `PrepareResult` plan. It uses `MEDIUM` thinking (`LOW` with `--no-research`) and omits `temperature`.
 2. **Image generator (`gemini-nano-banana-2.1` default)**: Renders the validated prompt into a crisp infographic PNG. Pass `--image-model gemini-3.1-flash-lite-image` for faster drafts. Legacy `gemini-3.1-flash-image` requests map automatically to `gemini-nano-banana-2.1`.
 
 Before rendering, `portable_infographic.py` executes deterministic quality checks on schema, prompt prefix, quoted labels, source attribution, contrast rules, and length. Blocking failures stop execution before image generation.
@@ -34,7 +34,7 @@ Install dependencies with `pip install google-genai pillow`. Pillow transcodes m
 Execute this skill as a bounded loop:
 
 1. **Intake**: Collect the topic, visual mode, aspect ratio, output path, and style constraints.
-2. **Research**: Run `gemini-4-hydrogen` with Google Search unless `--no-research` is set. Never invent facts.
+2. **Research**: Run `gemini-helium` with Google Search unless `--no-research` is set. Never invent facts.
 3. **Plan**: Produce the analysis metadata, exact text list, palette, and spatial prompt.
 4. **Evaluate**: Run deterministic quality gates and stop before rendering if any gate fails.
 5. **Render**: Call the selected image model once and save the output PNG.
@@ -93,7 +93,7 @@ python3 .agents/skills/infographic-agent/portable_infographic.py \
 Always pass `--yes` and set `GEMINI_API_KEY` during autonomous runs.
 
 ### Subagent orchestration alternative
-1. Prompt `gemini-4-hydrogen` (`MEDIUM` thinking, zero `temperature`) to output the `PrepareResult` JSON.
+1. Prompt `gemini-helium` (`MEDIUM` thinking, zero `temperature`) to output the `PrepareResult` JSON.
 2. Validate schema fields, the `"Generate a professional infographic image"` prefix, quoted labels, sources, contrast rules, and word count.
 3. Call `gemini-nano-banana-2.1` with `responseModalities: ['TEXT', 'IMAGE']` and save the PNG.
 4. Pass the saved image plus user edit instructions to refine subsequent revisions.

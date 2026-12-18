@@ -20,7 +20,7 @@ Hairstyle AI Studio is a React, Vite, and TypeScript web app for Gemini hairstyl
 - `npm run check`: Run typecheck, tests, and production build.
 
 ## Gemini Model Policy
-Keep model IDs server-owned in `gateway/lib/hairstyleAi.js`. Do not duplicate raw model IDs in browser code. Route `/analyze` to `gemini-4-hydrogen` with `MEDIUM` thinking and zero `temperature`. Route `generationMode: 'fast'` (default) to `gemini-3.1-flash-lite-image` and `generationMode: 'studio'` to `gemini-nano-banana-2.1`. Verify future model updates against official Gemini API documentation.
+Keep model IDs server-owned in `gateway/lib/hairstyleAi.js`. Do not duplicate raw model IDs in browser code. Route `/analyze` to `gemini-helium` with `LOW` thinking and zero `temperature`. Route `generationMode: 'fast'` (default) to `gemini-3.1-flash-lite-image` and `generationMode: 'studio'` to `gemini-nano-banana-2.1`. Verify future model updates against official Gemini API documentation.
 
 ## Secret Handling
 - Never add `VITE_GEMINI_API_KEY` because Vite bundles `VITE_*` variables into public browser code.

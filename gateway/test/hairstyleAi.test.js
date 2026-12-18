@@ -14,8 +14,8 @@ function jsonResponse(body, { ok = true, status = 200 } = {}) {
   };
 }
 
-test('current model routing uses gemini-4-hydrogen for opt-in analysis and Nano Banana 2 Lite / 2.1 for edits', () => {
-  assert.equal(HAIRSTYLE_MODELS.vision, 'gemini-4-hydrogen');
+test('current model routing uses gemini-helium for opt-in analysis and Nano Banana 2 Lite / 2.1 for edits', () => {
+  assert.equal(HAIRSTYLE_MODELS.vision, 'gemini-helium');
   assert.equal(HAIRSTYLE_MODELS.image, 'gemini-3.1-flash-lite-image');
   assert.equal(HAIRSTYLE_MODELS.studioImage, 'gemini-nano-banana-2.1');
 });
@@ -93,7 +93,7 @@ test('analysis is stateless, bounded, and uses the caller key only upstream', as
   assert.equal(upstreamRequest.headers['x-goog-api-key'], API_KEY);
   assert.equal(upstreamRequest.headers['Api-Revision'], '2026-05-20');
   const payload = JSON.parse(upstreamRequest.body);
-  assert.equal(payload.model, 'gemini-4-hydrogen');
+  assert.equal(payload.model, 'gemini-helium');
   assert.equal(payload.store, false);
   assert.deepEqual(payload.generation_config, { thinking_level: 'low' });
   assert.equal('temperature' in payload.generation_config, false);

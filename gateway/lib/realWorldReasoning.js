@@ -16,6 +16,7 @@ export const GEMINI_BYOK_HEADER = 'x-atlas-gemini-key';
 const isOmniModel = (m) => typeof m === 'string' && (/omni/i.test(m) || m.includes('gemini-omni'));
 
 const BASE_GEMINI_MODELS = Object.freeze([
+  'gemini-helium',
   'gemini-4-hydrogen',
   'gemini-4-argon',
   'gemini-4-carbon',
@@ -42,7 +43,7 @@ const BASE_GEMINI_MODELS = Object.freeze([
   'gemini-omni-flash-preview',
 ]);
 const REQUIRED_GEMINI_MODELS = Object.freeze([
-  'gemini-4-hydrogen',
+  'gemini-helium',
 ]);
 const METADATA_MAX_RECORDS = 500;
 const MAX_RATE_BUCKETS = 10_000;

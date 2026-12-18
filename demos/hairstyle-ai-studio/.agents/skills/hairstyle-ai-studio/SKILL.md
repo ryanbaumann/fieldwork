@@ -9,7 +9,7 @@ Use this skill when modifying Gemini model routing, UX flows, documentation, or 
 
 ## Workflow
 1. Read `AGENTS.md` first.
-2. Read `gateway/lib/hairstyleAi.js` in the repository root before changing model IDs (`gemini-4-hydrogen`, `gemini-3.1-flash-lite-image`, `gemini-nano-banana-2.1`), prompts, or validation.
+2. Read `gateway/lib/hairstyleAi.js` in the repository root before changing model IDs (`gemini-helium`, `gemini-3.1-flash-lite-image`, `gemini-nano-banana-2.1`), prompts, or validation.
 3. Keep browser HTTP calls in `app/services/geminiService.ts` and keep Gemini prompts in the gateway.
 4. Keep flow orchestration in `app/hooks/useAppFlow.ts` and shared types in `app/types.ts`.
 5. Run typecheck, tests, and build in `demos/hairstyle-ai-studio/`, then run gateway unit tests.

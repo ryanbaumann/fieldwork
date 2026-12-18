@@ -10,17 +10,17 @@ import {
 } from './config';
 
 describe('default Gemini routing', () => {
-  it('routes orchestration and task agents to gemini-4-hydrogen with low-latency defaults', () => {
-    expect(MODELS.orchestrator).toBe('gemini-4-hydrogen');
+  it('routes orchestration and task agents to gemini-helium with low-latency defaults', () => {
+    expect(MODELS.orchestrator).toBe('gemini-helium');
     expect(MODELS.chat).toBe(MODELS.orchestrator);
-    expect(MODELS.worker).toBe('gemini-4-hydrogen');
+    expect(MODELS.worker).toBe('gemini-helium');
     expect(MODELS.utility).toBe(MODELS.worker);
     expect(MODELS.vision).toBe(MODELS.worker);
     expect(MODELS.omni).toBe('gemini-omni-1.2-flash');
     expect(AGENT_PROFILES).toEqual({
-      orchestrator: { model: 'gemini-4-hydrogen', thinking: 'low' },
-      fastWorker: { model: 'gemini-4-hydrogen', thinking: 'low' },
-      analysisWorker: { model: 'gemini-4-hydrogen', thinking: 'low' },
+      orchestrator: { model: 'gemini-helium', thinking: 'low' },
+      fastWorker: { model: 'gemini-helium', thinking: 'low' },
+      analysisWorker: { model: 'gemini-helium', thinking: 'low' },
     });
   });
 
@@ -33,13 +33,16 @@ describe('default Gemini routing', () => {
     });
   });
 
-  it('uses low thinking for gemini-4-hydrogen simpleUi tasks', () => {
+  it('uses low thinking for gemini-helium simpleUi tasks', () => {
     expect(getThinkingConfig(MODELS.utility, 'simpleUi')).toEqual({
       thinkingLevel: ThinkingLevel.LOW,
     });
   });
 
-  it('allows the orchestrator to be overridden to medium or high, coercing minimal to low on gemini-4', () => {
+  it('honors minimal/low/medium/high overrides on gemini-helium and coerces minimal to low on gemini-4', () => {
+    expect(getChatThinkingConfig(MODELS.orchestrator, 'orchestration', 'minimal')).toEqual({
+      thinkingLevel: ThinkingLevel.MINIMAL,
+    });
     expect(getChatThinkingConfig(MODELS.orchestrator, 'orchestration', 'low')).toEqual({
       thinkingLevel: ThinkingLevel.LOW,
     });
@@ -49,7 +52,7 @@ describe('default Gemini routing', () => {
     expect(getChatThinkingConfig(MODELS.orchestrator, 'orchestration', 'high')).toEqual({
       thinkingLevel: ThinkingLevel.HIGH,
     });
-    expect(getChatThinkingConfig(MODELS.orchestrator, 'orchestration', 'minimal')).toEqual({
+    expect(getChatThinkingConfig('gemini-4-hydrogen', 'orchestration', 'minimal')).toEqual({
       thinkingLevel: ThinkingLevel.LOW,
     });
   });

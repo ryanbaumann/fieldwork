@@ -23,7 +23,7 @@ def config_type(*field_names):
 
 class ModelRoutingAndConfigTest(unittest.TestCase):
     def test_model_constants_and_legacy_normalization(self):
-        self.assertEqual(portable.ORCHESTRATOR_MODEL, "gemini-4-hydrogen")
+        self.assertEqual(portable.ORCHESTRATOR_MODEL, "gemini-helium")
         self.assertEqual(portable.IMAGE_MODEL, "gemini-nano-banana-2.1")
         self.assertEqual(portable.FAST_IMAGE_MODEL, "gemini-3.1-flash-lite-image")
         self.assertEqual(
@@ -73,7 +73,7 @@ class ModelRoutingAndConfigTest(unittest.TestCase):
             {"thinking_level": "LOW", "include_thoughts": True},
         )
 
-    def test_orchestrator_config_omits_temperature_on_gemini_4(self):
+    def test_orchestrator_config_omits_temperature_on_helium_and_gemini_4(self):
         fake_types = SimpleNamespace(
             GenerateContentConfig=config_type(
                 "system_instruction", "thinking_config", "tools", "http_options", "temperature"
@@ -85,8 +85,9 @@ class ModelRoutingAndConfigTest(unittest.TestCase):
         )
 
         with patch.object(portable, "types", fake_types):
-            research_cfg = portable._orchestrator_config("gemini-4-hydrogen", research=True)
-            direct_cfg = portable._orchestrator_config("gemini-4-hydrogen", research=False)
+            research_cfg = portable._orchestrator_config("gemini-helium", research=True)
+            direct_cfg = portable._orchestrator_config("gemini-helium", research=False)
+            hydrogen_cfg = portable._orchestrator_config("gemini-4-hydrogen", research=True)
 
         self.assertNotIn("temperature", research_cfg.kwargs)
         self.assertEqual(research_cfg.kwargs["thinking_config"].kwargs, {"thinking_level": "MEDIUM"})
@@ -95,6 +96,8 @@ class ModelRoutingAndConfigTest(unittest.TestCase):
         self.assertNotIn("temperature", direct_cfg.kwargs)
         self.assertEqual(direct_cfg.kwargs["thinking_config"].kwargs, {"thinking_level": "LOW"})
         self.assertNotIn("tools", direct_cfg.kwargs)
+
+        self.assertNotIn("temperature", hydrogen_cfg.kwargs)
 
     def test_sdk_1_47_falls_back_to_supported_fields(self):
         fake_types = SimpleNamespace(

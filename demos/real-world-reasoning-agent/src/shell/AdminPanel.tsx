@@ -6,8 +6,8 @@ import { validateSanitized } from '@/diagnostics/telemetry';
 type SendState = { kind: 'idle' | 'sending' | 'ok' | 'error'; msg?: string };
 
 /** Production orchestrator models known to be on the server allowlist. */
-const CHAT_MODELS = ['gemini-4-hydrogen', 'gemini-3.8-flash'];
-const THINKING: ThinkingChoice[] = ['default', 'low', 'medium', 'high'];
+const CHAT_MODELS = ['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.8-flash'];
+const THINKING: ThinkingChoice[] = ['default', 'minimal', 'low', 'medium', 'high'];
 
 /**
  * Hidden admin panel for live A/B testing of the copilot chat model + thinking
@@ -137,8 +137,8 @@ export function AdminPanel() {
 
       <p className="admin-panel__hint">
         Applies to your next message. <code>default</code> = low for fast interactive tool loops; select{' '}
-        <code>medium</code> or <code>high</code> for deeper reasoning. Task agents use{' '}
-        <code>gemini-4-hydrogen</code> at low thinking. Switching starts fresh model context.
+        <code>minimal</code> for lowest latency or <code>medium</code> / <code>high</code> for deeper reasoning. Task agents use{' '}
+        <code>gemini-helium</code> at low thinking. Switching starts fresh model context.
       </p>
 
       <div className="admin-panel__row admin-panel__row--actions">

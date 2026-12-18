@@ -2,7 +2,7 @@ import { recordHostedGeminiFailure, recordHostedGeminiSuccess } from './rateLimi
 
 const INTERACTIONS_URL = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 const MODELS_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
-const ORCHESTRATOR_MODEL = 'gemini-4-hydrogen';
+const ORCHESTRATOR_MODEL = 'gemini-helium';
 const DEFAULT_IMAGE_MODEL = 'gemini-3.1-flash-lite-image';
 const QUALITY_IMAGE_MODEL = 'gemini-nano-banana-2.1';
 const LEGACY_IMAGE_MODEL = 'gemini-3.1-flash-image';
@@ -223,7 +223,7 @@ ${instructions ? `Additional Style Instructions: ${instructions}` : ''}
 Output valid JSON adhering to the schema.`;
 
       const requestedThinking = cleanText(body?.thinkingLevel, 16).toUpperCase();
-      const thinkingLevel = requestedThinking === 'HIGH' || requestedThinking === 'MEDIUM'
+      const thinkingLevel = requestedThinking === 'HIGH' || requestedThinking === 'MEDIUM' || requestedThinking === 'MINIMAL'
         ? requestedThinking
         : 'LOW';
 

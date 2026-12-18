@@ -5,7 +5,7 @@ Infographic Agent: portable skill (direct Gemini image generation)
 Turns any topic, note, or file of text into a polished infographic PNG using the
 same two-agent pipeline as the web demo:
 
-  1. Research orchestrator  (gemini-4-hydrogen): grounds the topic with Google
+  1. Research orchestrator  (gemini-helium): grounds the topic with Google
       Search, then engineers a precise, text-accurate image-generation prompt.
   2. Image generator        (gemini-nano-banana-2.1): renders the prompt
      directly into a PNG (with gemini-3.1-flash-lite-image for fast drafts).
@@ -65,7 +65,7 @@ def ensure_genai() -> None:
 # Constants: keep default model IDs in lockstep with the web demo (src/types.ts)
 # --------------------------------------------------------------------------- #
 
-ORCHESTRATOR_MODEL = "gemini-4-hydrogen"          # research + prompt engineering
+ORCHESTRATOR_MODEL = "gemini-helium"              # research + prompt engineering
 IMAGE_MODEL = "gemini-nano-banana-2.1"            # studio infographic rendering
 FAST_IMAGE_MODEL = "gemini-3.1-flash-lite-image"  # fast draft rendering
 LEGACY_IMAGE_MODEL = "gemini-3.1-flash-image"     # deprecated alias normalized to IMAGE_MODEL
@@ -530,11 +530,17 @@ def build_client(api_key: str) -> "genai.Client":
 
 
 # --------------------------------------------------------------------------- #
-# Agent 1: research orchestrator (gemini-4-hydrogen + Google Search grounding)
+# Agent 1: research orchestrator (gemini-helium + Google Search grounding)
 # --------------------------------------------------------------------------- #
 
+def _omits_temperature(model: str) -> bool:
+    """Return True for models that deprecate or ignore custom sampling temperature."""
+    normalized = str(model or "").strip().lower()
+    return normalized.startswith("gemini-helium") or normalized.startswith("gemini-4-")
+
+
 def _orchestrator_config(model: str = ORCHESTRATOR_MODEL, *, research: bool = True):
-    """Build orchestrator GenerateContentConfig, omitting temperature on gemini-4-*."""
+    """Build orchestrator GenerateContentConfig, omitting temperature on gemini-helium / gemini-4-*."""
     kwargs = {
         "system_instruction": RESEARCH_SYSTEM_PROMPT,
         "thinking_config": _thinking_config(research=research, include_thoughts=False),
@@ -542,7 +548,7 @@ def _orchestrator_config(model: str = ORCHESTRATOR_MODEL, *, research: bool = Tr
     }
     if research:
         kwargs["tools"] = [types.Tool(google_search=types.GoogleSearch())]
-    if not str(model).startswith("gemini-4-"):
+    if not _omits_temperature(model):
         kwargs["temperature"] = 0.7
     return types.GenerateContentConfig(**kwargs)
 

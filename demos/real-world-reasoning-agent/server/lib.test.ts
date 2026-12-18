@@ -20,6 +20,7 @@ import {
 describe('Gemini credential routing', () => {
   it('allowlists the orchestrator and worker defaults', () => {
     const models = allowedGeminiModels();
+    expect(models.has('gemini-helium')).toBe(true);
     expect(models.has('gemini-4-hydrogen')).toBe(true);
     expect(models.has('gemini-4-argon')).toBe(true);
     expect(models.has('gemini-4-carbon')).toBe(true);
@@ -49,6 +50,7 @@ describe('Gemini credential routing', () => {
     });
     expect(result).toEqual({ ok: true });
     expect(calls).toHaveLength(1);
+    expect(String(calls[0].url)).toMatch(/\/models\/gemini-helium$/);
     expect(calls.every(({ url }) => !String(url).includes('personal-test-key'))).toBe(true);
     expect(calls.every(({ init }) => init.headers['x-goog-api-key'] === 'personal-test-key')).toBe(true);
   });
